@@ -134,9 +134,11 @@ export async function POST(
     if (shouldSendFollowup) {
       followupResult = await sendIssueResolvedFollowup(resolvedIssue.id);
     } else {
+      // Only a chat the agent parked in WAITING_TECH returns to the agent. A chat an operator
+      // holds (HUMAN_TAKEOVER) stays manual until the operator switches it back.
       await prisma.chat
-        .update({
-          where: { id: resolvedIssue.chatId },
+        .updateMany({
+          where: { id: resolvedIssue.chatId, agentMode: 'WAITING_TECH' },
           data: { agentMode: 'AI_ACTIVE' },
         })
         .catch(() => null);

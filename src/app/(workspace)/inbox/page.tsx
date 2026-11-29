@@ -8,6 +8,7 @@ import InboxList, { QuickFilter } from '@/components/inbox/InboxList';
 import InboxChatPanel from '@/components/inbox/InboxChatPanel';
 import MerchantInspector from '@/components/inbox/MerchantInspector';
 import ReminderModal from '@/components/inbox/ReminderModal';
+import EscalationTicketModal from '@/components/inbox/EscalationTicketModal';
 import NewChatModal from '@/components/NewChatModal';
 import ImportContactModal from '@/components/ImportContactModal';
 import { extractStanzaId } from '@/lib/msg-cache';
@@ -48,6 +49,7 @@ function InboxWorkspaceInner() {
   const [isNewChatOpen, setIsNewChatOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isReminderOpen, setIsReminderOpen] = useState(false);
+  const [isTicketOpen, setIsTicketOpen] = useState(false);
 
   const activeChatIdRef = useRef<string | null>(null);
   useEffect(() => {
@@ -447,6 +449,7 @@ function InboxWorkspaceInner() {
                       : 'Agentic CS diaktifkan kembali untuk obrolan ini'
                   );
                 }}
+                onOpenTicket={() => setIsTicketOpen(true)}
                 onSendMessage={handleSendMessage}
               />
             </div>
@@ -558,6 +561,18 @@ function InboxWorkspaceInner() {
           );
         }}
       />
+
+      {selectedChatId && (
+        <EscalationTicketModal
+          isOpen={isTicketOpen}
+          chatId={selectedChatId}
+          onClose={() => setIsTicketOpen(false)}
+          onCreated={(issue) => {
+            notify(`Tiket ${issue.code} dibuat dan masuk ke menu Tiket Eskalasi`);
+            fetchChats();
+          }}
+        />
+      )}
 
       <NewChatModal
         isOpen={isNewChatOpen}

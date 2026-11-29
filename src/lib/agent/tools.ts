@@ -126,14 +126,22 @@ export interface ToolExecutionContext {
   recentScreenshotUrls: string[];
 }
 
-type IssueCreateData = Omit<Prisma.SupportIssueUncheckedCreateInput, 'code'>;
+export type IssueCreateData = Omit<Prisma.SupportIssueUncheckedCreateInput, 'code'>;
+
+export const ISSUE_CATEGORIES = [
+  'TECHNICAL_BUG',
+  'UPLOAD_SAVE_ERROR',
+  'PAYMENT_WALLET',
+  'REFUND_REQUEST',
+  'OTHER',
+] as const;
 
 /**
  * Creates a SupportIssue with the next sequential ISS-xxxx code. Concurrent escalations are
  * serialized by a transaction-scoped Postgres advisory lock, so two chats can never compute
  * the same code (previously most of a concurrent burst failed with P2002 and was lost).
  */
-async function createIssueWithNextCode(data: IssueCreateData) {
+export async function createIssueWithNextCode(data: IssueCreateData) {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('support_issue_code'))`;
     const rows = await tx.$queryRaw<Array<{ max: number | null }>>`
@@ -255,13 +263,7 @@ export async function executeAgentToolCall(
     }
 
     case 'create_escalation_issue': {
-      const validCategories = new Set([
-        'TECHNICAL_BUG',
-        'UPLOAD_SAVE_ERROR',
-        'PAYMENT_WALLET',
-        'REFUND_REQUEST',
-        'OTHER',
-      ]);
+      const validCategories = new Set<string>(ISSUE_CATEGORIES);
       const rawCat = String(args.category || 'TECHNICAL_BUG').toUpperCase();
       const category = validCategories.has(rawCat) ? rawCat : 'OTHER';
       const title = sanitizeKnowledgeText(String(args.title || 'Kendala Seller Lapaq')).slice(0, 160);

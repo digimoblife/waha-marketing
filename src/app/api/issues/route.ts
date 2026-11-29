@@ -3,8 +3,96 @@ import { prisma } from '@/lib/prisma';
 import { getRequestUser } from '@/lib/session-user';
 import { sanitizeKnowledgeText } from '@/lib/agent/knowledge-sanitizer';
 import { createLog } from '@/lib/logger';
+import { normalizeJid } from '@/lib/phone';
+import { createIssueWithNextCode, ISSUE_CATEGORIES } from '@/lib/agent/tools';
 
 export const dynamic = 'force-dynamic';
+
+/**
+ * Operator-created escalation ticket for a chat.
+ * Unlike the AI escalation tool, this never changes the chat's agentMode: operators decide
+ * when the Agent may enter a chat. The chat is only marked FOLLOW_UP.
+ */
+export async function POST(req: NextRequest) {
+  try {
+    const user = await getRequestUser(req);
+    if (!user) {
+      return NextResponse.json({ error: 'Sesi login tidak valid' }, { status: 401 });
+    }
+    const body = await req.json().catch(() => ({}));
+    const chatId = normalizeJid(String(body.chatId || ''));
+    const category = String(body.category || '').toUpperCase();
+    const title = sanitizeKnowledgeText(String(body.title || '')).trim().slice(0, 160);
+    const symptomSummary = sanitizeKnowledgeText(String(body.symptomSummary || '')).trim().slice(0, 2000);
+    const stepsTriedRaw = sanitizeKnowledgeText(String(body.stepsTried || '')).trim().slice(0, 1500);
+
+    if (!chatId) {
+      return NextResponse.json({ error: 'Chat wajib dipilih' }, { status: 400 });
+    }
+    if (!(ISSUE_CATEGORIES as readonly string[]).includes(category)) {
+      return NextResponse.json({ error: 'Kategori tiket tidak valid' }, { status: 400 });
+    }
+    if (title.length < 3) {
+      return NextResponse.json({ error: 'Judul tiket minimal 3 karakter' }, { status: 400 });
+    }
+    if (symptomSummary.length < 5) {
+      return NextResponse.json({ error: 'Ringkasan kendala minimal 5 karakter' }, { status: 400 });
+    }
+
+    const chat = await prisma.chat.findUnique({
+      where: { id: chatId },
+      select: { id: true, isGroup: true, contactId: true },
+    });
+    if (!chat) {
+      return NextResponse.json({ error: 'Chat tidak ditemukan' }, { status: 404 });
+    }
+    if (chat.isGroup) {
+      return NextResponse.json({ error: 'Tiket eskalasi hanya untuk chat pribadi' }, { status: 400 });
+    }
+
+    let screenshotUrls: string | null = null;
+    if (body.attachRecentImages === true) {
+      const images = await prisma.message.findMany({
+        where: {
+          chatId,
+          fromMe: false,
+          mediaType: 'image',
+          mediaUrl: { not: null },
+          timestamp: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        },
+        orderBy: { timestamp: 'desc' },
+        take: 3,
+        select: { mediaUrl: true },
+      });
+      const urls = images.map((m) => m.mediaUrl).filter((u): u is string => Boolean(u));
+      if (urls.length > 0) screenshotUrls = JSON.stringify(urls.reverse());
+    }
+
+    const issue = await createIssueWithNextCode({
+      chatId,
+      contactId: chat.contactId,
+      category,
+      title,
+      symptomSummary,
+      stepsTried: stepsTriedRaw || null,
+      screenshotUrls,
+      status: 'OPEN',
+    });
+
+    await prisma.chat.update({ where: { id: chatId }, data: { status: 'FOLLOW_UP' } });
+
+    await createLog(
+      'AGENT',
+      'SUCCESS',
+      `Tiket eskalasi [${issue.code}] dibuat manual oleh ${user.name || 'Operator'}`,
+      { issueId: issue.id, code: issue.code, category, chatId }
+    );
+
+    return NextResponse.json({ ok: true, issue }, { status: 201 });
+  } catch (err: any) {
+    return NextResponse.json({ error: err?.message || 'Gagal membuat tiket' }, { status: 500 });
+  }
+}
 
 export async function GET(req: NextRequest) {
   try {

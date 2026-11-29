@@ -22,6 +22,7 @@ import {
   Bot,
   UserCheck,
   AlertCircle,
+  Ticket,
 } from 'lucide-react';
 import { formatDisplayPhone } from '@/lib/phone';
 import { interpolateTemplate } from '@/lib/template-utils';
@@ -44,6 +45,7 @@ interface InboxChatPanelProps {
   onChangeStatus: (status: string) => Promise<void>;
   onCompleteReminder: () => Promise<void>;
   onChangeAgentMode?: (mode: 'AI_ACTIVE' | 'HUMAN_TAKEOVER') => Promise<void>;
+  onOpenTicket?: () => void;
   onSendMessage: (payload: {
     text?: string;
     replyTo?: string;
@@ -133,6 +135,7 @@ export default function InboxChatPanel({
   onChangeStatus,
   onCompleteReminder,
   onChangeAgentMode,
+  onOpenTicket,
   onSendMessage,
 }: InboxChatPanelProps) {
   const [text, setText] = useState(() => {
@@ -492,6 +495,19 @@ export default function InboxChatPanel({
             <option value="FOLLOW_UP">● Follow Up</option>
             <option value="RESOLVED">● Selesai</option>
           </Select>
+
+          {onOpenTicket && !chatData?.isGroup && (
+            <button
+              type="button"
+              onClick={onOpenTicket}
+              title="Buat Tiket Eskalasi untuk chat ini"
+              aria-label="Buat Tiket Eskalasi"
+              className="h-7 px-2 border border-[#B0C4CF] bg-white hover:bg-[#F4F8FA] text-[#0F232E] rounded-md inline-flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0"
+            >
+              <Ticket className="w-3.5 h-3.5" />
+              <span className="hidden xl:inline">Tiket</span>
+            </button>
+          )}
 
           <button
             type="button"

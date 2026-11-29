@@ -1148,10 +1148,11 @@ export async function sendIssueResolvedFollowup(issueId: string): Promise<{
     replyText: checked.text,
   });
   if (delivery.status !== 'sent') {
-    // The issue is resolved either way, so the chat goes back to the agent; followupSentAt
-    // stays empty so the Admin can see the message was not delivered and retry.
+    // The issue is resolved either way, so a chat the agent parked in WAITING_TECH goes back
+    // to the agent; followupSentAt stays empty so the Admin can see the message was not
+    // delivered and retry. A chat an operator holds (HUMAN_TAKEOVER) stays with the operator.
     await prisma.chat
-      .update({ where: { id: issue.chatId }, data: { agentMode: 'AI_ACTIVE' } })
+      .updateMany({ where: { id: issue.chatId, agentMode: 'WAITING_TECH' }, data: { agentMode: 'AI_ACTIVE' } })
       .catch(() => null);
     return {
       ok: false,
@@ -1166,7 +1167,12 @@ export async function sendIssueResolvedFollowup(issueId: string): Promise<{
     }),
     prisma.chat.update({
       where: { id: issue.chatId },
-      data: { agentMode: 'AI_ACTIVE', status: 'OPEN' },
+      data: { status: 'OPEN' },
+    }),
+    // Only a chat the agent parked in WAITING_TECH returns to the agent automatically.
+    prisma.chat.updateMany({
+      where: { id: issue.chatId, agentMode: 'WAITING_TECH' },
+      data: { agentMode: 'AI_ACTIVE' },
     }),
   ]);
 
