@@ -139,7 +139,6 @@ function ShellInner({
     { href: '/merchants', label: 'Database Merchant', icon: Store },
     { href: '/broadcast', label: 'Broadcast', icon: Send },
     { href: '/templates', label: 'Template Pesan', icon: FileText },
-    { href: '/panduan', label: 'Panduan', icon: BookOpen },
   ];
 
   const adminNav = [
@@ -148,6 +147,8 @@ function ShellInner({
     { href: '/users', label: 'Manajemen Tim', icon: Users },
     { href: '/settings', label: 'Pengaturan', icon: Settings },
   ];
+
+  const guideNavItem = { href: '/panduan', label: 'Panduan', icon: BookOpen };
 
   const pageTitle = PAGE_TITLES[pathname] || 'WAHA Marketing';
   const initials = (currentUser?.name || currentUser?.username || 'WM')
@@ -313,6 +314,36 @@ function ShellInner({
               })}
             </>
           )}
+
+          {!isAdmin && <div className="my-2 border-t border-[#D1DEE5]" />}
+          {(() => {
+            const Icon = guideNavItem.icon;
+            const active =
+              pathname === guideNavItem.href || pathname.startsWith(`${guideNavItem.href}/`);
+            const showLabel = expanded || mobileNavOpen;
+            return (
+              <Link
+                key={guideNavItem.href}
+                href={guideNavItem.href}
+                onClick={() => setMobileNavOpen(false)}
+                title={!showLabel ? guideNavItem.label : undefined}
+                className={`relative flex items-center rounded-lg transition border ${
+                  showLabel ? 'h-9 px-2.5 gap-2.5 justify-start' : 'w-9 h-9 mx-auto justify-center'
+                } ${
+                  active
+                    ? 'bg-white text-[#00688E] border-[#D1DEE5] shadow-[0_1px_2px_rgba(17,24,39,0.04)] font-semibold'
+                    : 'border-transparent text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E]'
+                }`}
+              >
+                <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.85} />
+                {showLabel && (
+                  <span className={`text-[12.5px] truncate flex-1 ${active ? 'text-[#0F232E]' : ''}`}>
+                    {guideNavItem.label}
+                  </span>
+                )}
+              </Link>
+            );
+          })()}
         </nav>
 
         {/* Rail Footer Utilities */}
