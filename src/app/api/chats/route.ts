@@ -5,7 +5,7 @@ import { sanitizePhone, normalizeJid, isLid } from '@/lib/phone';
 import { healDuplicateLidChats, resolveLidToPhone } from '@/lib/lid';
 import { createLog } from '@/lib/logger';
 import { getWorkspaceSettings } from '@/lib/settings';
-import { cancelDebouncedChat } from '@/lib/agent/debouncer';
+import { cancelStoredChatTurns } from '@/lib/agent/turn-worker';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +13,7 @@ export async function GET() {
   try {
     // 1. Auto-heal any stray @s.whatsapp.net chats
     const sNetChats = await prisma.chat.findMany({
-      where: { id: { endsWith: '@s.whatsapp.net' } },
+      where: { id: { endsWith: '@s.whatsapp.net' }, agentTurnJobs: { none: {} } },
     });
     for (const sc of sNetChats) {
       const canonicalId = sc.id.replace(/@s\.whatsapp\.net$/, '@c.us');
@@ -149,7 +149,7 @@ export async function PATCH(req: NextRequest) {
         : undefined;
 
       if (targetMode === 'HUMAN_TAKEOVER' && ids) {
-        for (const id of ids) cancelDebouncedChat(id);
+        await Promise.all(ids.map(cancelStoredChatTurns));
       }
 
       const result = await prisma.chat.updateMany({
@@ -188,7 +188,7 @@ export async function PATCH(req: NextRequest) {
       data.status = status;
       if (status === 'RESOLVED') {
         Object.assign(data, clearedAgentHelp, { agentPendingAt: null });
-        cancelDebouncedChat(chatId);
+        await cancelStoredChatTurns(chatId);
       }
     }
 
@@ -198,7 +198,7 @@ export async function PATCH(req: NextRequest) {
       }
       data.agentMode = agentMode;
       if (agentMode === 'HUMAN_TAKEOVER') {
-        cancelDebouncedChat(chatId);
+        await cancelStoredChatTurns(chatId);
       } else if (agentMode === 'AI_ACTIVE') {
         data.activeGuideState = null;
       }

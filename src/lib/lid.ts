@@ -166,7 +166,7 @@ export async function healDuplicateLidChats(prismaClient: any): Promise<void> {
 
     // 2. Merge any remaining @lid Chat rows whose Contact (or Baileys reverse map) has a canonical @c.us JID
     const lidChats = await prismaClient.chat.findMany({
-      where: { id: { endsWith: '@lid' } },
+      where: { id: { endsWith: '@lid' }, agentTurnJobs: { none: {} } },
       include: { contact: true },
     });
 

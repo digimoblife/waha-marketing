@@ -7,10 +7,10 @@ export async function register() {
   if (process.env.NEXT_RUNTIME === 'nodejs') {
     const { resumeRunningBroadcasts } = await import('./lib/broadcast-worker');
 
-    const { recoverStaleAgentHandoffs } = await import('./lib/agent/admin-handoff');
-    setInterval(() => {
-      void recoverStaleAgentHandoffs().catch(() => console.warn('[Agent] Pemulihan penanda belum berhasil'));
-    }, 30_000).unref?.();
+    if (process.env.NEXT_PHASE !== 'phase-production-build') {
+      const { startTurnWorker } = await import('./lib/agent/turn-worker');
+      startTurnWorker();
+    }
 
     // Give the server a moment to finish booting before sending anything.
     setTimeout(() => {

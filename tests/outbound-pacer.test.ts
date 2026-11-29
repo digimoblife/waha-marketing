@@ -13,6 +13,7 @@ Object.assign(globalThis, {
       findFirst: async () => ({ timestamp: new Date() }),
       findMany: async () => [],
     },
+    agentDelivery: { aggregate: async () => ({ _max: { createdAt: null, finishedAt: null } }) },
     log: { create: async () => ({}) },
   },
 });

@@ -1,7 +1,7 @@
 import { prisma } from '@/lib/prisma';
 import { createLog } from '@/lib/logger';
 import { getWorkspaceSettings } from '@/lib/settings';
-import { cancelDebouncedChat, queuedChatIds } from './debouncer';
+import { invalidateChatTurns, nonterminal } from './turn-store';
 
 export async function flagAgentHelp(chatId: string, reason: string, inboundAt: Date) {
   const chat = await prisma.chat.findUnique({
@@ -29,7 +29,7 @@ export async function flagAgentHelp(chatId: string, reason: string, inboundAt: D
     },
   });
   if (result.count) {
-    cancelDebouncedChat(chatId);
+    await invalidateChatTurns(chatId);
     if (!chat.agentHelpSince) {
       await createLog('AGENT', 'WARNING', 'Chat perlu bantuan admin', { chatId, reason });
     }
@@ -60,16 +60,18 @@ export async function recoverStaleAgentHandoffs() {
   const cutoff = new Date(Date.now() - 30_000);
   const chats = await prisma.chat.findMany({
     where: {
-      id: { notIn: queuedChatIds() },
+      agentTurnJobs: { none: { status: { in: nonterminal } } },
       isGroup: false,
       agentMode: { not: 'HUMAN_TAKEOVER' },
       agentHelpReason: null,
       agentPendingAt: { lt: cutoff },
     },
-    select: { id: true, agentPendingAt: true },
+    select: { id: true, agentPendingAt: true, agentTurnJobs: {
+      where: { status: 'ESCALATED' }, orderBy: { chatSequence: 'desc' }, take: 1, select: { lastError: true },
+    } },
     take: 100,
   });
   for (const chat of chats) {
-    if (chat.agentPendingAt) await flagAgentHelp(chat.id, 'RECOVERY_REQUIRED', chat.agentPendingAt);
+    if (chat.agentPendingAt) await flagAgentHelp(chat.id, chat.agentTurnJobs[0]?.lastError ?? 'RECOVERY_REQUIRED', chat.agentPendingAt);
   }
 }

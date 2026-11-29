@@ -67,7 +67,7 @@ function prune(now: number) {
 
 async function seed() {
   if (state.seeded) return;
-  const [latest, automatic] = await Promise.all([
+  const [latest, automatic, persistedDispatch] = await Promise.all([
     prisma.message.findFirst({ where: { fromMe: true }, orderBy: { timestamp: 'desc' }, select: { timestamp: true } }),
     prisma.message.findMany({
       where: { fromMe: true, timestamp: { gte: new Date(Date.now() - 3_600_000) }, OR: [
@@ -75,8 +75,17 @@ async function seed() {
       ] },
       select: { timestamp: true },
     }),
+    prisma.agentDelivery.aggregate({
+      where: { status: { in: ['SENDING', 'SENT', 'UNKNOWN'] } },
+      _max: { createdAt: true, finishedAt: true },
+    }),
   ]);
-  state.lastAt = Math.max(state.lastAt, latest?.timestamp.getTime() ?? 0);
+  state.lastAt = Math.max(
+    state.lastAt,
+    latest?.timestamp.getTime() ?? 0,
+    persistedDispatch._max.createdAt?.getTime() ?? 0,
+    persistedDispatch._max.finishedAt?.getTime() ?? 0,
+  );
   state.automatic = automatic.map((message) => message.timestamp.getTime());
   state.seeded = true;
 }

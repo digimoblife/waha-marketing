@@ -649,7 +649,7 @@ test('Integration: Phase 3 Orchestrator, Tool Calling, Closed-Loop Escalation ->
     '../src/lib/agent/orchestrator.ts'
   );
   const { executeAgentToolCall } = await import('../src/lib/agent/tools.ts');
-  const { flushChatBucket } = await import('../src/lib/agent/debouncer.ts');
+  const { flushStoredChatForTest: flushChatBucket } = await import('../src/lib/agent/turn-worker.ts');
   const { POST: resolveIssuePOST } = await import(
     '../src/app/api/issues/[id]/resolve/route.ts'
   );

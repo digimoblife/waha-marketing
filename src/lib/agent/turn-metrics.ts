@@ -1,7 +1,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { performance } from 'node:perf_hooks';
 import { createLog } from '@/lib/logger';
-import type { FlushedChatTurn } from './debouncer';
+import type { FlushedChatTurn } from './turn-payload';
 import { isGeminiRateLimit, withGeminiAdmission } from './gemini-limiter';
 
 type GeminiOperation = 'generate' | 'embedding' | 'cache';

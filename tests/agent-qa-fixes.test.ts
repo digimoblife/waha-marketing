@@ -252,7 +252,7 @@ test('an OFF agent surfaces an unassigned chat until a human successfully replie
   assert.ok((await prisma.chat.findUniqueOrThrow({ where: { id: chatId } })).agentHelpAcknowledgedAt);
 
   await saveWorkspaceSettings({ agentConfig: { masterSwitch: 'ON_ALWAYS' } as any });
-  const { flushChatBucket } = await import('../src/lib/agent/debouncer.ts');
+  const { flushStoredChatForTest: flushChatBucket } = await import('../src/lib/agent/turn-worker.ts');
   await incomingForQueue(chatId, 'handoff-on');
   assert.equal(await flushChatBucket(chatId), false);
   assert.equal(called, false);
@@ -272,7 +272,7 @@ test('a failed AI turn creates a persistent handoff without taking over the chat
   const chatId = '6281200000111@c.us';
   await setup(chatId);
   setOrchestratorModelRunnerForTest(async () => { throw new Error('Gemini mock unavailable'); });
-  const { flushChatBucket } = await import('../src/lib/agent/debouncer.ts');
+  const { flushStoredChatForTest: flushChatBucket } = await import('../src/lib/agent/turn-worker.ts');
   await incomingForQueue(chatId, 'handoff-error');
   await flushChatBucket(chatId);
   const chat = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
@@ -297,7 +297,7 @@ test('an ambiguous WAHA failure is handed to an operator without resending', asy
   const chatId = '6281200000113@c.us';
   await setup(chatId);
   setOrchestratorModelRunnerForTest(async () => 'Siap Kak, kendalanya muncul saat menyimpan produk ya?');
-  const { flushChatBucket } = await import('../src/lib/agent/debouncer.ts');
+  const { flushStoredChatForTest: flushChatBucket } = await import('../src/lib/agent/turn-worker.ts');
   const original = waha.sendText;
   let attempts = 0;
   waha.sendText = async () => {

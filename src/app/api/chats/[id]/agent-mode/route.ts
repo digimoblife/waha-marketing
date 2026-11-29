@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { normalizeJid } from '@/lib/phone';
-import { cancelDebouncedChat } from '@/lib/agent/debouncer';
+import { cancelStoredChatTurns } from '@/lib/agent/turn-worker';
 import { getRequestUser } from '@/lib/session-user';
 import { createLog } from '@/lib/logger';
 
@@ -26,7 +26,7 @@ export async function PATCH(
     }
 
     if (nextMode === 'HUMAN_TAKEOVER') {
-      cancelDebouncedChat(chatId);
+      await cancelStoredChatTurns(chatId);
     }
 
     const updated = await prisma.chat.update({

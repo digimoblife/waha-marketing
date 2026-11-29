@@ -18,7 +18,7 @@ import {
 } from './security-guard';
 import { buildDynamicTurnContext, buildStaticSystemInstruction } from './persona-prompt';
 import { AGENT_TOOL_DECLARATIONS, executeAgentToolCall, type ToolExecutionContext } from './tools';
-import type { FlushedChatTurn } from './debouncer';
+import type { FlushedChatTurn } from './turn-payload';
 import {
   measureAgentDelivery,
   measureAgentTurn,
@@ -28,7 +28,7 @@ import {
   recordTurnError,
 } from './turn-metrics';
 
-import { turnControl, type TurnResult } from './turn-control';
+import { turnControl, type DeliveryJournal, type TurnResult } from './turn-control';
 import { GeminiAdmissionError } from './gemini-limiter';
 import { getOutboundStats, OutboundBlocked, paceOutbound, type OutboundKind } from '@/lib/outbound-pacer';
 
@@ -295,6 +295,7 @@ async function runSingleModelWithTools(
     const responseParts: Part[] = [];
     for (const fc of functionCalls) {
       if (control?.signal.aborted) throw new GeminiAdmissionError('AGENT_CANCELLED');
+      await control?.beforeTool?.();
       const fnName = fc.name || 'unknown';
       const fnArgs = (fc.args as Record<string, unknown>) || {};
       const output = await executeAgentToolCall(fnName, fnArgs, req.toolContext);
@@ -415,10 +416,11 @@ interface AgentDeliveryParams {
   kind?: OutboundKind;
   signal?: AbortSignal;
   beforeSend?: () => Promise<boolean>;
+  journal?: DeliveryJournal;
 }
 
-function deliverAndRecordAgentMessage(params: AgentDeliveryParams) {
-  turnControl.getStore()?.beginDelivery();
+async function deliverAndRecordAgentMessage(params: AgentDeliveryParams) {
+  await turnControl.getStore()?.beginDelivery();
   return measureAgentDelivery(() => deliverAgentMessage(params));
 }
 
@@ -454,6 +456,34 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
     return logSkippedDelivery(params.chatId, gateReason);
   }
 
+  const send = async (quote?: string) => {
+    if (!(await gateStillOpen())) return { skipped: true };
+    const journal = params.journal ?? control?.journal;
+    const token = journal ? await journal.begin() : null;
+    if (journal && !token) return { skipped: true };
+    if (signal?.aborted) {
+      if (token) await journal?.finish(token, 'FAILED');
+      return { skipped: true };
+    }
+    control?.markOutboundInFlight(true);
+    let response;
+    try {
+      response = await waha.sendText(params.chatId, params.replyText, quote);
+    } catch (error) {
+      if (token) await journal?.finish(token, 'UNKNOWN');
+      throw error;
+    } finally {
+      control?.markOutboundInFlight(false);
+    }
+    if (token) {
+      const rawId = response?.key?.id ?? response?.id ?? response?._data?.id;
+      const code = Number(response?.statusCode ?? response?.status);
+      const status = !isWahaSendFailure(response) ? 'SENT' : code >= 400 && code < 500 ? 'FAILED' : 'UNKNOWN';
+      await journal?.finish(token, status, typeof rawId === 'string' ? rawId : undefined);
+    }
+    return response;
+  };
+
   let wahaRes: any;
   let failureReason = 'WAHA_FAILED';
   try {
@@ -461,16 +491,15 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
       if (!(await gateStillOpen())) return { skipped: true };
       if (kind === 'HOLDING') {
         await waitAfterManual();
-        return await gateStillOpen() ? waha.sendText(params.chatId, params.replyText) : { skipped: true };
+        return send();
       }
       return waha.deliverHumanLikeReply(params.chatId, params.replyText, {
         replyTo: safeReplyTo,
         beforeSend: async () => {
           await waitAfterManual();
-          const allowed = await gateStillOpen();
-          if (allowed) control?.markOutboundInFlight(true);
-          return allowed;
+          return gateStillOpen();
         },
+        send: () => send(safeReplyTo),
       });
     }, signal);
     control?.markOutboundInFlight(false);
@@ -481,9 +510,7 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
       && [400, 404, 422].includes(Number(wahaRes?.statusCode ?? wahaRes?.status))) {
       wahaRes = await paceOutbound(kind, async (waitAfterManual) => {
         await waitAfterManual();
-        if (!(await gateStillOpen())) return { skipped: true };
-        control?.markOutboundInFlight(true);
-        return waha.sendText(params.chatId, params.replyText);
+        return send();
       }, signal);
       control?.markOutboundInFlight(false);
       if (wahaRes?.skipped) return logSkippedDelivery(params.chatId, gateReason);
@@ -699,7 +726,8 @@ function deliveryResult(delivery: AgentDeliveryResult): TurnResult {
 export async function sendAgentHoldingMessage(
   turn: FlushedChatTurn,
   signal: AbortSignal,
-  stillWaiting: () => Promise<boolean>
+  stillWaiting: () => Promise<boolean>,
+  journal?: DeliveryJournal
 ) {
   const settings = await getWorkspaceSettings();
   const checked = validateAgentOutput(settings.agentConfig.holdingMessageText, {
@@ -707,7 +735,7 @@ export async function sendAgentHoldingMessage(
     isRefundContext: false,
   });
   if (!checked.safe) return;
-  await deliverAgentMessage({
+  return deliverAgentMessage({
     chatId: turn.chatId,
     contactId: null,
     replyText: checked.text,
@@ -715,6 +743,7 @@ export async function sendAgentHoldingMessage(
     kind: 'HOLDING',
     signal,
     beforeSend: stillWaiting,
+    journal,
   });
 }
 
@@ -767,8 +796,10 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<TurnResult> {
 
   // Enforce per-chat daily turn limit
   const control = turnControl.getStore();
-  const quota = control?.isRetry ? null : await checkAndIncrementDailyAiTurn(chat.id, agentConfig.maxDailyAiTurnsPerChat);
-  if (quota && !quota.allowed) {
+  const quotaAllowed = control?.reserveQuota
+    ? await control.reserveQuota(agentConfig.maxDailyAiTurnsPerChat)
+    : control?.isRetry || (await checkAndIncrementDailyAiTurn(chat.id, agentConfig.maxDailyAiTurnsPerChat)).allowed;
+  if (!quotaAllowed) {
     return { status: 'ESCALATED', reason: 'DAILY_QUOTA' };
   }
 
@@ -781,6 +812,7 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<TurnResult> {
     !openIssue.followupConsent &&
     CONSENT_AFFIRMATIVE_REGEX.test(turn.combinedText)
   ) {
+    await control?.beforeTool?.();
     await prisma.supportIssue.update({
       where: { id: openIssue.id },
       data: { followupConsent: true },
@@ -845,7 +877,7 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<TurnResult> {
   });
   const orderedMessages = recentDbMessages.reverse();
 
-  const flushedIds = new Set([...turn.items.map((i) => i.msgId), ...(control?.pendingMessageIds() ?? [])]);
+  const flushedIds = new Set([...turn.items.map((i) => i.msgId), ...((await control?.pendingMessageIds()) ?? [])]);
   const priorMessages = orderedMessages.filter((m) => !flushedIds.has(m.id));
 
   const contents: Content[] = [];
@@ -957,6 +989,7 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<TurnResult> {
   // Refund/cancellation requests are escalated deterministically BEFORE the model runs, so the
   // ticket exists for Admin even if Gemini is down or the reply is later blocked.
   if (safety.isRefundOrCancellation) {
+    await control?.beforeTool?.();
     try {
       await executeAgentToolCall(
         'create_escalation_issue',

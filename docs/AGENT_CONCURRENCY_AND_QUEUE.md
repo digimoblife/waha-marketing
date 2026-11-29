@@ -133,7 +133,7 @@ Turn yang sudah `THINKING` boleh selesai di latar belakang, tetapi hasilnya waji
 
 Target: menutup T3 dan G3. Debouncer berbasis `setTimeout` digantikan job di database; **tanpa Redis**, karena `SELECT … FOR UPDATE SKIP LOCKED` di PostgreSQL sudah cukup untuk beban ini dan tidak menambah layanan di VPS.
 
-### 5.1 Model data (usulan)
+### 5.1 Model data
 
 ```prisma
 model AgentTurnJob {
@@ -142,7 +142,7 @@ model AgentTurnJob {
   chat           Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
   status         String    @default("COLLECTING") // COLLECTING | QUEUED | THINKING | DELIVERING | DONE | CANCELLED | FAILED | ESCALATED
   priority       Int       @default(2)
-  chatSequence   BigInt    // urutan monoton per chat, dialokasikan secara atomik
+  chatSequence   Int       // urutan monoton dari penghitung Chat, dialokasikan secara atomik
   firstMessageAt DateTime
   lastMessageAt  DateTime
   deadlineAt     DateTime  // min(lastMessageAt + maxQueueWaitSec, firstMessageAt + 2 * maxQueueWaitSec)
@@ -157,7 +157,9 @@ model AgentTurnJob {
   lockedBy       String?   // id proses worker
   lockedUntil    DateTime? // lease; diperpanjang lewat heartbeat
   attempts       Int       @default(0)
-  holdingSentAt  DateTime? // pesan "mohon ditunggu" sudah dikirim
+  quotaAllowed   Boolean?  // satu penggunaan kuota harian per job, juga setelah restart
+  unsafeToReplayAt DateTime? // tool mungkin telah melakukan perubahan
+  deliveries     AgentDelivery[]
   lastError      String?
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
@@ -177,7 +179,7 @@ Catatan desain:
 
 ### 5.2 Alur
 
-1. **Webhook** (`route.ts`, blok 3b): ganti `enqueueDebouncedMessage` dengan *upsert* job berdasarkan `openKey = chatId`:
+1. **Webhook** (`route.ts`): simpan pesan masuk dan job dalam transaksi yang sama. Job terbuka ditemukan melalui `openKey = chatId`:
    - belum ada → buat `COLLECTING` dengan `readyAt = now + debounceMs`;
    - sudah `COLLECTING` → tambahkan `msgId` dan geser `readyAt`;
    - sudah `QUEUED` → tambahkan `msgId` saja.
@@ -187,11 +189,11 @@ Catatan desain:
    - Semua heartbeat dan perubahan status oleh worker disyaratkan cocok dengan token lease, status aktif, dan lease yang belum kedaluwarsa. Worker lama yang kehilangan lease tidak boleh mengirim atau mengubah hasil. Batas slot tetap lokal: desain ini **belum mendukung lebih dari satu proses Node**.
    - Job `COLLECTING` yang `readyAt`-nya lewat tetapi belum ada slot diubah ke `QUEUED` dan `enqueuedAt` dicatat.
 3. **Eksekusi**: susun `FlushedChatTurn` dari `messageIds` (dengan logika `buildFlushedPayload` yang sama), lalu panggil `processFlushedAgentTurn`. Heartbeat memperpanjang `lockedUntil` setiap 20 detik. Saat orchestrator masuk tahap kirim, status diubah ke `DELIVERING` dan slot dilepas.
-4. **Selesai**: `DONE`, atau `FAILED` dengan `lastError`.
+4. **Selesai**: `DONE` setelah balasan terkonfirmasi, `CANCELLED` saat dibatalkan, atau `ESCALATED` dengan alasan aman saat perlu operator.
 
 ### 5.3 Pemulihan & kegagalan
 - **Restart server**: proses pemulihan berjalan saat startup **dan berkala**, termasuk lease yang belum kedaluwarsa saat startup. Job `THINKING` yang aman diulang dipulihkan sesuai urutan chat jika `attempts < 2`; selain itu dieskalasi. Job susulan tetap menunggu dan mempertahankan `openKey`-nya.
-- **Pengiriman tidak pasti**: simpan catatan pengiriman per job dan jenis (`AI_REPLY`, `HOLDING`, `AWAY`) dengan identitas upaya dan status `PENDING | SENDING | SENT | FAILED | UNKNOWN`; ini dapat berupa model terpisah. Simpan ID WAHA bila tersedia. Rekonsiliasi hanya berdasarkan identitas pengiriman yang dapat diverifikasi, bukan sembarang `Message` AI setelah `startedAt`. Jika WAHA mungkin sudah menerima pesan tetapi hasil tidak dapat dipastikan, tandai `UNKNOWN`, **jangan kirim ulang otomatis**, dan eskalasi ke admin (§6.3). Jaminan tepat sekali tidak diklaim tanpa idempotensi atau rekonsiliasi WAHA yang terbukti.
+- **Pengiriman tidak pasti**: simpan catatan pengiriman per job dan jenis (`AI_REPLY`, `HOLDING`, `AWAY`) dengan identitas upaya dan status `PENDING | SENDING | SENT | FAILED | UNKNOWN`; catatan disimpan di `AgentDelivery`. Worker menulis `SENDING` tepat sebelum memanggil WAHA dan menyimpan hasil beserta ID WAHA bila tersedia. Rekonsiliasi hanya berdasarkan identitas pengiriman yang dapat diverifikasi, bukan sembarang `Message` AI setelah `startedAt`. Jika WAHA mungkin sudah menerima pesan tetapi hasil tidak dapat dipastikan, tandai `UNKNOWN`, **jangan kirim ulang otomatis**, dan eskalasi ke admin (§6.3). Jaminan tepat sekali tidak diklaim tanpa idempotensi atau rekonsiliasi WAHA yang terbukti.
 - **429 berkepanjangan**: job yang belum melewati tenggat dikembalikan untuk dicoba sesuai *backoff*, mempertahankan `enqueuedAt`, urutan chat, dan tenggat. Jika tenggat habis atau pemulihan tidak aman, eskalasi.
 
 ---
@@ -335,7 +337,7 @@ Pada skenario ketiga, antrean memang diharapkan terbentuk. Ini perilaku yang ben
    - WAHA diarahkan ke *mock* agar tidak mengirim pesan WA sungguhan.
 4. Tetapkan default `maxConcurrentTurns` dari p95 `thinkMs` dan λ puncak yang terukur.
 
-Jalankan `npm run agent:load` dari root repositori untuk skenario 10, 30, dan 100 chat, atau `npm run agent:load -- 30` untuk satu skenario. Script memakai handler webhook, debouncer, orchestrator, dan klien pengiriman aplikasi dengan penyimpanan tiruan di memori. Gemini tiruan merespons dalam 2–8 detik dan memicu satu 429 per proses untuk menguji fallback. WAHA tiruan tidak mengirim WhatsApp dan jeda seen/typing dinonaktifkan saat simulasi. Ringkasan menampilkan jumlah balasan, p50/p95 per tahap, jarak kirim terkecil, jumlah panggilan Gemini, 429, dan percobaan fallback. Pada Fase 1, simulasi memakai 3 slot, jeda minimum 2 detik tanpa jitter, dan batas RPM yang dinaikkan agar hasil mengukur antrean dan jalur kirim. Uji terpisah memeriksa batas Gemini, tenggat, pemutus kirim, dan eskalasi.
+Jalankan `npm run agent:load` dari root repositori untuk skenario 10, 30, dan 100 chat, atau `npm run agent:load -- 30` untuk satu skenario. Script memakai handler webhook, worker PostgreSQL, orchestrator, dan klien pengiriman aplikasi. Sediakan PostgreSQL + pgvector lokal di port 5433 atau set `TEST_POSTGRES_BASE_URL` ke server uji. Script membuat dan menghapus database uji yang terisolasi. Gemini tiruan merespons dalam 2–8 detik dan memicu satu 429 per proses untuk menguji fallback. WAHA tiruan tidak mengirim WhatsApp dan jeda seen/typing dinonaktifkan saat simulasi. Ringkasan menampilkan jumlah balasan, p50/p95 per tahap, jarak kirim terkecil, jumlah panggilan Gemini, 429, dan percobaan fallback. Simulasi memakai 3 slot, jeda minimum 2 detik tanpa jitter, dan batas RPM yang dinaikkan agar hasil mengukur antrean dan jalur kirim. Uji terpisah memeriksa batas Gemini, tenggat, pemutus kirim, dan eskalasi.
 
 Log `AGENT` dengan `details.event = agent_turn_metrics` memuat identitas chat dan turn, hasil, dan tiga durasi. `waitMs` diukur dari pesan terakhir masuk debouncer sampai orchestrator mulai. `thinkMs` mencakup gate, penyusunan konteks, dan model hingga tahap pengiriman dimulai atau turn berhenti. `deliverMs` mencakup gate akhir, simulasi mengetik, WAHA, dan pencatatan hasil jika tahap kirim dimulai. Hitungan Gemini mengelompokkan pemanggilan selama turn berdasarkan model dan operasi, termasuk pembuatan cache dan embedding bila dipakai. Pekerjaan latar belakang seperti ringkasan memori tidak masuk hitungan turn. Log metrik tidak menyimpan isi pesan, prompt, respons, atau detail error.
 
@@ -443,6 +445,13 @@ Hasil simulasi mock Fase 1 dengan jeda minimum 2 detik:
 
 Setiap skenario memulihkan satu 429 simulasi melalui fallback. Angka waktu tunggu mengukur antrean sebelum pemrosesan dan berlaku untuk konfigurasi simulasi.
 
+### Catatan operasional Fase 2
+
+- Terapkan skema Prisma sebelum menjalankan versi ini. Worker aktif pada satu proses aplikasi, termasuk bila server dimulai ulang. Giliran lama di memori dari Fase 1 tidak dapat ditransfer ke PostgreSQL. Untuk transisi, beri waktu antrean lama selesai dan periksa inbox untuk pesan yang perlu bantuan admin.
+- Simpan pesan dan referensi job dalam satu transaksi. Job memuat ID dan metadata operasional. Isi pesan tetap di tabel `Message`.
+- Lease berlaku 60 detik dan diperbarui setiap 20 detik. Jika terjadi crash sebelum kirim, worker dapat mengambil ulang job yang belum menjalankan tool dan belum mencapai batas percobaan. Balasan terkonfirmasi menyelesaikan job. Pengiriman yang tidak pasti masuk ke bantuan admin dan tidak dicoba ulang otomatis. Penggabungan chat lama yang masih memiliki job ditunda agar referensi pesannya tetap tersedia.
+- Simulasi 10, 30, dan 100 chat menghasilkan 140 balasan. Waktu tunggu p50/p95 berturut-turut 13,5/31,8 detik, 40,7/71,5 detik, dan 118,6/213,2 detik. Jarak kirim terpendek 2.009 ms dengan konfigurasi minimum 2 detik.
+
 ## 14. Risiko
 
 | Risiko | Mitigasi |
@@ -484,7 +493,7 @@ Bagian ini ditujukan bagi pelaksana (pengembang atau agen AI). Dokumen ini dibac
 | :--- | :--- | :--- | :--- |
 | 0 — Ukur | Selesai | `feat/agent-queue-fase-0` | Metrik per turn, simulasi mock 10/30/100, dan 60 tes termasuk integrasi PostgreSQL + pgvector lulus. |
 | 1 — Pembatas memori | Selesai | `feat/agent-queue-fase-1` | 75 tes lulus, termasuk PostgreSQL + pgvector. Simulasi 10/30/100 lulus. |
-| 2 — Antrean persisten | Belum dikerjakan | — | Mulai setelah Fase 1 di-merge dan stabil. |
+| 2 — Antrean persisten | Selesai | `feat/agent-queue-fase-2` | 81 tes lulus. Pemulihan pada proses Node baru, klaim paralel, dan simulasi 10/30/100 lulus. |
 | 3 — Visibilitas | Belum dikerjakan | — | Mulai setelah Fase 2 di-merge. |
 
 Setiap PR fase **wajib memperbarui baris fasenya** di tabel ini (status `Selesai`, nama branch/PR, dan catatan singkat termasuk penyimpangan dari rancangan).

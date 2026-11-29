@@ -1,4 +1,6 @@
 import { turnControl, type TurnResult } from './turn-control';
+import { buildFlushedPayload, type DebouncedInboundItem, type FlushedChatTurn } from './turn-payload';
+export type { DebouncedInboundItem, FlushedChatTurn } from './turn-payload';
 
 type TurnHandler = (payload: FlushedChatTurn) => Promise<void | TurnResult>;
 type Timer = ReturnType<typeof setTimeout>;
@@ -11,16 +13,6 @@ interface QueueOptions {
   holdingAfterMs: number;
   onHolding?: (turn: FlushedChatTurn, signal: AbortSignal, stillWaiting: () => Promise<boolean>) => Promise<void>;
   onEscalate?: (turn: FlushedChatTurn, reason: string) => Promise<void>;
-}
-
-export interface DebouncedInboundItem {
-  msgId: string;
-  text: string;
-  mediaType: string;
-  mediaUrl: string | null;
-  quotedBody: string | null;
-  timestamp: Date;
-  receivedAtMs?: number;
 }
 
 interface PendingChatBucket {
@@ -41,15 +33,6 @@ interface PendingChatBucket {
   settle: (processed: boolean) => void;
   handler: TurnHandler;
   options: QueueOptions;
-}
-
-export interface FlushedChatTurn {
-  chatId: string;
-  senderPhone: string;
-  items: DebouncedInboundItem[];
-  combinedText: string;
-  latestMediaItems: Array<{ mediaType: string; mediaUrl: string }>;
-  lastMsgId: string;
 }
 
 const defaults: QueueOptions = {
@@ -76,33 +59,6 @@ const state: NonNullable<typeof globalForDebouncer.agentScheduler> = globalForDe
   thinking: 0,
   limit: defaults.limit,
 };
-
-function buildFlushedPayload(bucket: PendingChatBucket): FlushedChatTurn {
-  const combinedParts: string[] = [];
-  const latestMediaItems: Array<{ mediaType: string; mediaUrl: string }> = [];
-
-  for (const item of bucket.items) {
-    if (item.quotedBody) {
-      combinedParts.push(`[Membalas pesan: "${item.quotedBody}"]`);
-    }
-    if (item.text && item.text.trim()) {
-      combinedParts.push(item.text.trim());
-    }
-    if (item.mediaUrl && (item.mediaType === 'image' || item.mediaType === 'audio')) {
-      latestMediaItems.push({ mediaType: item.mediaType, mediaUrl: item.mediaUrl });
-    }
-  }
-
-  const lastItem = bucket.items[bucket.items.length - 1];
-  return {
-    chatId: bucket.chatId,
-    senderPhone: bucket.senderPhone,
-    items: [...bucket.items],
-    combinedText: combinedParts.join('\n').trim(),
-    latestMediaItems: latestMediaItems.slice(-3),
-    lastMsgId: lastItem?.msgId || '',
-  };
-}
 
 function stopTimers(bucket: PendingChatBucket) {
   clearTimeout(bucket.timer);

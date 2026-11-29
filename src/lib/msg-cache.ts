@@ -35,6 +35,11 @@ export function markMessageProcessed(id: string) {
   }
 }
 
+export function forgetProcessedMessage(id: string) {
+  processedMsgIds.delete(id);
+  processedMsgIds.delete(extractStanzaId(id));
+}
+
 export function isMessageProcessed(id: string): boolean {
   if (!id) return false;
   if (processedMsgIds.has(id)) return true;

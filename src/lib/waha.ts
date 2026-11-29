@@ -217,6 +217,7 @@ export const waha = {
       skipDelays?: boolean;
       /** Checked after the typing delay; returning false cancels the send. */
       beforeSend?: () => Promise<boolean>;
+      send?: () => Promise<unknown>;
     }
   ): Promise<any> {
     const session = options?.session || DEFAULT_SESSION;
@@ -238,7 +239,7 @@ export const waha = {
     if (options?.beforeSend && !(await options.beforeSend())) {
       return { skipped: true };
     }
-    return await this.sendText(chatId, text, options?.replyTo, session);
+    return options?.send ? options.send() : this.sendText(chatId, text, options?.replyTo, session);
   },
 
   async sendImage(

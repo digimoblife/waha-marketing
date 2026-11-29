@@ -143,9 +143,9 @@ function normalizeOutboundSettings(raw: Partial<GuardrailSettings>) {
   };
 }
 
-export async function getWorkspaceSettings(): Promise<WorkspaceSettings> {
+export async function getWorkspaceSettings(db: Pick<typeof prisma, 'appSetting'> = prisma): Promise<WorkspaceSettings> {
   try {
-    const rows = await prisma.appSetting.findMany();
+    const rows = await db.appSetting.findMany();
     const map = new Map<string, any>();
     for (const r of rows) {
       try {

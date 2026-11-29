@@ -88,6 +88,8 @@ model Chat {
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
+  agentSequence    Int            @default(0)
+  agentTurnJobs    AgentTurnJob[]
   messages         Message[]
   supportIssues    SupportIssue[]
 
@@ -98,6 +100,59 @@ model Chat {
   @@index([agentPendingAt])
   @@index([assigneeId])
   @@index([reminderAt])
+}
+
+model AgentTurnJob {
+  id               String          @id @default(cuid())
+  chatId           String
+  chat             Chat            @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  status           String          @default("COLLECTING")
+  priority         Int             @default(2)
+  chatSequence     Int
+  firstMessageAt   DateTime
+  lastMessageAt    DateTime
+  deadlineAt       DateTime
+  messageIds       String[]
+  senderPhone      String
+  openKey          String?         @unique
+  readyAt          DateTime
+  enqueuedAt       DateTime?
+  startedAt        DateTime?
+  finishedAt       DateTime?
+  lockedBy         String?
+  lockedUntil      DateTime?
+  leaseToken       String?
+  attempts         Int             @default(0)
+  quotaAllowed     Boolean?
+  unsafeToReplayAt DateTime?
+  lastError        String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  deliveries       AgentDelivery[]
+
+  @@unique([chatId, chatSequence])
+  @@index([status, priority, readyAt])
+  @@index([status, deadlineAt])
+  @@index([chatId, status])
+  @@index([lockedUntil])
+  @@index([finishedAt])
+}
+
+model AgentDelivery {
+  id           String       @id @default(cuid())
+  jobId        String
+  job          AgentTurnJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  kind         String
+  status       String       @default("PENDING")
+  attempt      Int
+  token        String       @unique
+  expiresAt    DateTime
+  wahaId       String?
+  createdAt    DateTime     @default(now())
+  finishedAt   DateTime?
+
+  @@unique([jobId, kind, attempt])
+  @@index([status, expiresAt])
 }
 
 model Message {

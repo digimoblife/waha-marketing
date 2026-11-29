@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { sanitizePhone, isLid, normalizeJid, jidToPhone } from '@/lib/phone';
 import { resolveLidToPhone } from '@/lib/lid';
 import { createLog } from '@/lib/logger';
-import { isMessageProcessed, markMessageProcessed, extractStanzaId } from '@/lib/msg-cache';
+import { forgetProcessedMessage, isMessageProcessed, markMessageProcessed, extractStanzaId } from '@/lib/msg-cache';
 import {
   describeNonMediaMessage,
   detectMediaType,
@@ -11,12 +11,13 @@ import {
   isWahaInternalMediaUrl,
 } from '@/lib/waha-media';
 import { getWorkspaceSettings, isOutsideWorkingHours } from '@/lib/settings';
-import { waha } from '@/lib/waha';
 import { evaluateBotGate } from '@/lib/agent/security-guard';
-import { enqueueDebouncedMessage } from '@/lib/agent/debouncer';
-import { gateFailure, processFlushedAgentTurn, sendAgentHoldingMessage } from '@/lib/agent/orchestrator';
+import { gateFailure } from '@/lib/agent/orchestrator';
+import { lockChat, storeInboundTurn } from '@/lib/agent/turn-store';
+import { wakeTurnWorker } from '@/lib/agent/turn-worker';
+import { sendAwayMessage } from '@/lib/agent/away-message';
 import { flagAgentHelp } from '@/lib/agent/admin-handoff';
-import { getOutboundStats, outboundRejected, paceOutbound } from '@/lib/outbound-pacer';
+import { getOutboundStats } from '@/lib/outbound-pacer';
 
 /**
  * WAHA Webhook Handler
@@ -27,6 +28,7 @@ import { getOutboundStats, outboundRejected, paceOutbound } from '@/lib/outbound
  */
 export async function POST(req: NextRequest) {
   const receivedAt = new Date();
+  let provisionalIds: string[] = [];
   try {
     const payload = await req.json();
     const event = payload.event;
@@ -54,6 +56,7 @@ export async function POST(req: NextRequest) {
       }
       markMessageProcessed(msgId);
       if (stanzaId) markMessageProcessed(stanzaId);
+      provisionalIds = [msgId, stanzaId].filter(Boolean);
 
       const fromMe = Boolean(data.fromMe);
       let rawChatId =
@@ -149,7 +152,8 @@ export async function POST(req: NextRequest) {
       }
 
       // If there was an old temporary chat / contact created for this LID before it was resolved, migrate it
-      if (mappedContact && isLid(rawChatId) && rawChatId !== mappedContact.jid) {
+      if (mappedContact && isLid(rawChatId) && rawChatId !== mappedContact.jid
+        && !await prisma.agentTurnJob.count({ where: { chatId: rawChatId } })) {
         try {
           await prisma.message.updateMany({
             where: { chatId: rawChatId },
@@ -171,13 +175,15 @@ export async function POST(req: NextRequest) {
       // Auto-migrate any stray messages that were logged under @s.whatsapp.net for this number
       if (chatId.endsWith('@c.us')) {
         const straySNetId = `${canonicalPhone}@s.whatsapp.net`;
-        await prisma.message.updateMany({
-          where: { chatId: straySNetId },
-          data: { chatId },
-        }).catch(() => null);
-        await prisma.chat.deleteMany({
-          where: { id: straySNetId },
-        }).catch(() => null);
+        if (!await prisma.agentTurnJob.count({ where: { chatId: straySNetId } })) {
+          await prisma.message.updateMany({
+            where: { chatId: straySNetId },
+            data: { chatId },
+          }).catch(() => null);
+          await prisma.chat.deleteMany({
+            where: { id: straySNetId },
+          }).catch(() => null);
+        }
       }
 
       let text: string = data.body || (data._data && data._data.body) || '';
@@ -332,21 +338,28 @@ export async function POST(req: NextRequest) {
             },
           });
         } else {
-          mappedContact = await prisma.contact.upsert({
-            where: { jid: chatId },
-            create: {
-              phone,
-              jid: chatId,
-              lid: isLid(rawChatId) ? rawChatId : null,
-              pushName,
-              name: defaultDisplayName,
-              isWAUser: true,
-            },
-            update: {
-              lid: isLid(rawChatId) ? rawChatId : undefined,
-              pushName: pushName || undefined,
-            },
-          });
+          try {
+            mappedContact = await prisma.contact.upsert({
+              where: { jid: chatId },
+              create: {
+                phone,
+                jid: chatId,
+                lid: isLid(rawChatId) ? rawChatId : null,
+                pushName,
+                name: defaultDisplayName,
+                isWAUser: true,
+              },
+              update: {
+                lid: isLid(rawChatId) ? rawChatId : undefined,
+                pushName: pushName || undefined,
+              },
+            });
+          } catch (error) {
+            if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'P2002') throw error;
+            // A different inbound request may have created the same contact first.
+            mappedContact = await prisma.contact.findFirst({ where: { OR: [{ jid: chatId }, { phone }] } });
+            if (!mappedContact) throw error;
+          }
         }
       } else if (mappedContact && pushName && (!mappedContact.name || mappedContact.name === phone)) {
         mappedContact = await prisma.contact.update({
@@ -391,46 +404,52 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Step 2: ATOMIC INSERT of Message.
-      // If another concurrent request already created this message, Prisma throws unique constraint P2002.
-      // Only the ONE request that successfully creates the message will increment unreadCount!
+      // Commit the inbox message and its queue reference together. A restart
+      // cannot leave an accepted, eligible message without a durable job.
+      let updatedChat;
       try {
-        await prisma.message.create({
-          data: {
-            id: msgId,
-            chatId,
-            contactId: mappedContact?.id || null,
-            fromMe,
-            body: text,
-            mediaType,
-            mediaUrl,
-            fileName,
-            ackStatus: fromMe ? 1 : 0,
-            quotedMsgId,
-            quotedBody,
-            quotedSender,
-            senderName: chatId.endsWith('@g.us') && !fromMe ? (pushName || data._data?.key?.participant || null) : null,
-            timestamp,
-          },
+        updatedChat = await prisma.$transaction(async (tx) => {
+          if (!fromMe) await lockChat(tx, chatId);
+          await tx.message.create({
+            data: {
+              id: msgId,
+              chatId,
+              contactId: mappedContact?.id || null,
+              fromMe,
+              body: text,
+              mediaType,
+              mediaUrl,
+              fileName,
+              ackStatus: fromMe ? 1 : 0,
+              quotedMsgId,
+              quotedBody,
+              quotedSender,
+              senderName: chatId.endsWith('@g.us') && !fromMe ? (pushName || data._data?.key?.participant || null) : null,
+              timestamp,
+            },
+          });
+
+          if (!fromMe) {
+            await storeInboundTurn(tx, { chatId, messageId: msgId, senderPhone: phone, receivedAt, settings: wsSettings });
+          }
+          return tx.chat.update({
+            where: { id: chatId },
+            data: {
+              lastMessage: lastMsgSnippet,
+              lastMessageAt: timestamp,
+              ...(fromMe ? {} : { lastInboundAt: timestamp }),
+              unreadCount: fromMe ? 0 : { increment: 1 },
+            },
+          });
         });
       } catch (err: any) {
-        if (err.code === 'P2002') {
-          console.log(`[Webhook] Atomic duplicate prevented by DB unique constraint for msgId: ${msgId}`);
+        if (err.code === 'P2002' && err.meta?.modelName === 'Message') {
           return NextResponse.json({ ok: true, ignored: 'db_unique_collision' });
         }
         throw err;
       }
-
-      // Step 3: Now update Chat lastMessage, lastMessageAt, lastInboundAt, and increment unreadCount exactly +1 for incoming
-      const updatedChat = await prisma.chat.update({
-        where: { id: chatId },
-        data: {
-          lastMessage: lastMsgSnippet,
-          lastMessageAt: timestamp,
-          ...(fromMe ? {} : { lastInboundAt: timestamp }),
-          unreadCount: fromMe ? 0 : { increment: 1 },
-        },
-      });
+      provisionalIds = [];
+      if (!fromMe) wakeTurnWorker();
 
       if (!fromMe) {
         await createLog(
@@ -485,59 +504,9 @@ export async function POST(req: NextRequest) {
           const handoff = gateFailure(botGate.reason, updatedChat.agentMode);
           const blocked = updatedChat.agentHelpReason || (outbound.circuitUntil ? 'OUTBOUND_CIRCUIT'
             : outbound.automaticLastHour >= settings.guardrail.outboundMaxPerHour ? 'OUTBOUND_LIMIT' : null);
-          const queue = settings.agentConfig;
           const needsHandoff = (botGate.shouldProcess ? blocked : null)
             || (handoff.status === 'ESCALATED' ? handoff.reason : null);
-          if (needsHandoff || botGate.shouldProcess) {
-            await prisma.chat.updateMany({
-              where: { id: chatId, OR: [{ agentPendingAt: null }, { agentPendingAt: { lt: receivedAt } }] },
-              data: { agentPendingAt: receivedAt },
-            });
-          }
-
-          if (needsHandoff) {
-            await flagAgentHelp(chatId, needsHandoff, receivedAt);
-          } else if (botGate.shouldProcess) {
-            const recentlyAnswered = updatedChat.lastMessageAt && await prisma.message.findFirst({
-              where: {
-                chatId, fromMe: true,
-                outboundKind: 'AI_REPLY',
-                timestamp: { gte: new Date(Date.now() - 30 * 60_000) },
-              },
-              select: { id: true },
-            });
-            enqueueDebouncedMessage({
-              chatId,
-              senderPhone: phone,
-              item: { msgId, text, mediaType, mediaUrl, quotedBody, timestamp, receivedAtMs: receivedAt.getTime() },
-              debounceMs: queue.debounceMs,
-              queue: {
-                limit: queue.maxConcurrentTurns,
-                maxWaitMs: queue.maxQueueWaitSec * 1000,
-                modelBudgetMs: queue.turnModelBudgetMs,
-                priority: ['STEP_BY_STEP', 'WAITING_TECH'].includes(updatedChat.agentMode) ? 0
-                  : recentlyAnswered ? 1 : 2,
-                holdingAfterMs: queue.holdingMessageAfterSec * 1000,
-                onHolding: sendAgentHoldingMessage,
-                onEscalate: async (turn, reason) => {
-                  await flagAgentHelp(turn.chatId, reason, new Date(turn.items.at(-1)!.receivedAtMs!));
-                  if (settings.slaHours.awayEnabled && !['SEND_UNKNOWN', 'WAHA_FAILED'].includes(reason)) {
-                    void sendAwayMessage(turn.chatId).catch(() => undefined);
-                  }
-                },
-              },
-              onFlush: async (turn) => {
-                const result = await processFlushedAgentTurn(turn);
-                if (result.status === 'SENT') {
-                  await prisma.chat.updateMany({
-                    where: { id: chatId, agentPendingAt: { lte: new Date(turn.items.at(-1)!.receivedAtMs!) } },
-                    data: { agentPendingAt: null },
-                  });
-                }
-                return result;
-              },
-            });
-          }
+          if (needsHandoff) await flagAgentHelp(chatId, needsHandoff, receivedAt);
 
           if ((!botGate.shouldProcess || needsHandoff) && settings.slaHours.awayEnabled
             && !updatedChat.isGroup && chatId !== 'status@broadcast' && updatedChat.agentMode !== 'HUMAN_TAKEOVER'
@@ -583,43 +552,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ok: true });
   } catch (err: any) {
+    for (const id of provisionalIds) forgetProcessedMessage(id);
     console.error('Webhook processing error:', err);
     await createLog('ERROR', 'ERROR', `Webhook error: ${err.message}`, undefined, err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
-}
-
-
-async function sendAwayMessage(chatId: string) {
-  await paceOutbound('AWAY', async (waitAfterManual) => {
-    await waitAfterManual();
-    const [settings, chat] = await Promise.all([
-      getWorkspaceSettings(),
-      prisma.chat.findUnique({ where: { id: chatId } }),
-    ]);
-    const now = new Date();
-    if (!chat || chat.agentMode === 'HUMAN_TAKEOVER' || !settings.slaHours.awayEnabled
-      || !isOutsideWorkingHours(now, settings.slaHours.workStart, settings.slaHours.workEnd)
-      || (chat.lastAwaySentAt && now.getTime() - chat.lastAwaySentAt.getTime() < 86_400_000)) {
-      return { skipped: true };
-    }
-    const gate = evaluateBotGate({ fromMe: false, chatId, settings, agentMode: chat.agentMode });
-    if (gate.shouldProcess && !chat.agentHelpReason) return { skipped: true };
-    const text = settings.slaHours.awayMessage;
-    const result = await waha.sendText(chatId, text);
-    if (!outboundRejected(result)) {
-      const rawId = result?.key?.id ?? result?.id;
-      const id = typeof rawId === 'string' && rawId.startsWith('true_') ? rawId
-        : typeof rawId === 'string' ? `true_${chatId}_${rawId}` : `away_${chatId}_${now.getTime()}`;
-      markMessageProcessed(id);
-      if (typeof rawId === 'string') markMessageProcessed(rawId);
-      await prisma.chat.update({ where: { id: chatId }, data: { lastAwaySentAt: now } });
-      await prisma.message.upsert({
-        where: { id },
-        create: { id, chatId, fromMe: true, body: text, mediaType: 'text', outboundKind: 'AWAY', timestamp: now, ackStatus: 1 },
-        update: { outboundKind: 'AWAY' },
-      });
-    }
-    return result;
-  });
 }
