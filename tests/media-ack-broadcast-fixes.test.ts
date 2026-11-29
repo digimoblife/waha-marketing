@@ -42,6 +42,7 @@ const { POST: webhookPOST } = await import('../src/app/api/webhook/route.ts');
 const { GET: messagesGET } = await import('../src/app/api/messages/route.ts');
 const { GET: uploadsGET } = await import('../src/app/uploads/[...path]/route.ts');
 const { resumeRunningBroadcasts } = await import('../src/lib/broadcast-worker.ts');
+const { saveWorkspaceSettings } = await import('../src/lib/settings.ts');
 
 const sent: Array<{ chatId: string; text: string }> = [];
 waha.sendText = async (chatId: string, text: string) => {
@@ -167,6 +168,7 @@ test('S-04: ACK status only moves forward and records send errors', async () => 
 });
 
 test('S-05 + S-06: a RUNNING campaign resumes after restart and keeps operator takeover', async () => {
+  await saveWorkspaceSettings({ guardrail: { outboundMinGapSec: 2, outboundJitterSec: 0 } });
   const takenOver = '6281200000306@c.us';
   await prisma.chat.create({ data: { id: takenOver, name: 'Diambil alih', agentMode: 'HUMAN_TAKEOVER' } });
 

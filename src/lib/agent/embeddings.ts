@@ -42,12 +42,13 @@ export async function embedText768(
   const settings = await getWorkspaceSettings();
   const model = settings.agentConfig.embeddingModel || 'gemini-embedding-2';
 
-  const res = await measureGeminiCall(model, 'embedding', () =>
+  const res = await measureGeminiCall(model, 'embedding', (abortSignal) =>
     ai.models.embedContent({
       model,
       contents: trimmed,
       config: {
         outputDimensionality: VECTOR_DIMENSIONS,
+        abortSignal,
       },
     })
   );

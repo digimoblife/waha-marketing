@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { performance } from 'node:perf_hooks';
 import { createLog } from '@/lib/logger';
 import type { FlushedChatTurn } from './debouncer';
+import { isGeminiRateLimit, withGeminiAdmission } from './gemini-limiter';
 
 type GeminiOperation = 'generate' | 'embedding' | 'cache';
 type DeliveryStatus = 'sent' | 'skipped' | 'failed';
@@ -17,7 +18,7 @@ interface TurnMeasurement {
 
 const currentTurn = new AsyncLocalStorage<TurnMeasurement>();
 
-export async function measureAgentTurn(turn: FlushedChatTurn, processTurn: () => Promise<void>) {
+export async function measureAgentTurn<T>(turn: FlushedChatTurn, processTurn: () => Promise<T>): Promise<T> {
   const startedAt = performance.now();
   const lastInboundAt = turn.items.at(-1)?.receivedAtMs;
   const waitMs = lastInboundAt === undefined ? null : Math.max(0, Date.now() - lastInboundAt);
@@ -30,7 +31,7 @@ export async function measureAgentTurn(turn: FlushedChatTurn, processTurn: () =>
   };
 
   try {
-    await currentTurn.run(metrics, processTurn);
+    return await currentTurn.run(metrics, processTurn);
   } catch (error) {
     metrics.outcome = 'error';
     throw error;
@@ -59,30 +60,26 @@ export async function measureAgentTurn(turn: FlushedChatTurn, processTurn: () =>
   }
 }
 
-function isGeminiRateLimit(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const { status, code, message } = error as Record<string, unknown>;
-  return [status, code].some((value) => value === 429 || value === '429' || value === 'RESOURCE_EXHAUSTED')
-    || (typeof message === 'string' && /RESOURCE_EXHAUSTED|\b429\b/i.test(message));
-}
-
-export async function measureGeminiCall<T>(
+export function measureGeminiCall<T>(
   model: string,
   operation: GeminiOperation,
-  call: () => Promise<T>
+  call: (signal: AbortSignal) => Promise<T>,
+  background = false
 ): Promise<T> {
-  const metrics = currentTurn.getStore();
-  if (!metrics || metrics.closed) return call();
-  const key = JSON.stringify([model, operation]);
-  const record = metrics.calls.get(key) ?? { model, operation, count: 0, rateLimited: 0 };
-  metrics.calls.set(key, record);
-  record.count++;
-  try {
-    return await call();
-  } catch (error) {
-    if (isGeminiRateLimit(error)) record.rateLimited++;
-    throw error;
-  }
+  return withGeminiAdmission(async (signal) => {
+    const metrics = currentTurn.getStore();
+    if (!metrics || metrics.closed) return call(signal);
+    const key = JSON.stringify([model, operation]);
+    const record = metrics.calls.get(key) ?? { model, operation, count: 0, rateLimited: 0 };
+    metrics.calls.set(key, record);
+    record.count++;
+    try {
+      return await call(signal);
+    } catch (error) {
+      if (isGeminiRateLimit(error)) record.rateLimited++;
+      throw error;
+    }
+  }, background);
 }
 
 export function recordModelFallback() {

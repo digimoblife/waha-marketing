@@ -1,3 +1,4 @@
+import { clearedAgentHelp } from '@/lib/agent/admin-handoff';
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { sanitizePhone, normalizeJid, isLid } from '@/lib/phone';
@@ -185,6 +186,10 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ error: 'Invalid status' }, { status: 400 });
       }
       data.status = status;
+      if (status === 'RESOLVED') {
+        Object.assign(data, clearedAgentHelp, { agentPendingAt: null });
+        cancelDebouncedChat(chatId);
+      }
     }
 
     if (agentMode !== undefined) {
@@ -201,6 +206,10 @@ export async function PATCH(req: NextRequest) {
 
     if (assigneeId !== undefined) {
       data.assigneeId = assigneeId ? String(assigneeId) : null;
+    }
+
+    if (body.acknowledgeAgentHelp === true) {
+      data.agentHelpAcknowledgedAt = new Date();
     }
 
     if (clearReminder) {

@@ -21,6 +21,39 @@ import { useWorkspace } from '@/components/WorkspaceContext';
 import Select from '@/components/ui/Select';
 import type { BotMasterSwitch, DefaultChatAgentMode, LapaqConnectorMode } from '@/lib/settings';
 
+const QUEUE_FIELDS = [
+  ['maxConcurrentTurns', 'Slot pemrosesan AI', 3, 1, 20],
+  ['geminiRpmLimit', 'Panggilan Gemini per menit', 60, 5, 2000],
+  ['maxQueueWaitSec', 'Batas waktu tunggu (detik)', 300, 60, 1800],
+  ['holdingMessageAfterSec', 'Kirim pesan penahan setelah (detik, 0 = mati)', 45, 0, 300],
+  ['turnModelBudgetMs', 'Batas waktu model (milidetik)', 60000, 5000, 180000],
+] as const;
+
+const OUTBOUND_FIELDS = [
+  ['outboundMinGapSec', 'Jeda minimum pesan otomatis (detik)', 5, 2, 30],
+  ['outboundJitterSec', 'Tambahan jeda acak (detik)', 3, 0, 10],
+  ['outboundMaxPerHour', 'Batas pesan otomatis per jam', 300, 30, 2000],
+] as const;
+
+function NumberSettings({
+  fields, values, onChange,
+}: {
+  fields: readonly (readonly [string, string, number, number, number])[];
+  values: Record<string, number>;
+  onChange: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+}) {
+  return <div className="grid grid-cols-1 gap-3 px-5 py-4 sm:grid-cols-3">
+    {fields.map(([key, label, fallback, min, max]) => (
+      <label key={key} className="text-xs font-semibold text-[#0F232E]">
+        {label}
+        <input type="number" min={min} max={max} value={values[key] ?? fallback}
+          onChange={(event) => onChange((previous) => ({ ...previous, [key]: event.target.valueAsNumber || 0 }))}
+          className="mt-1 h-9 w-full rounded-md border border-[#B0C4CF] px-3 text-xs" />
+      </label>
+    ))}
+  </div>;
+}
+
 type SettingsTab = 'agent' | 'guardrail' | 'sla' | 'waha' | 'tags';
 
 interface QuickNoteItem {
@@ -55,6 +88,14 @@ function AdminSettingsInner() {
   );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const [queueSettings, setQueueSettings] = useState<Record<string, number>>({});
+  const [outboundSettings, setOutboundSettings] = useState<Record<string, number>>({});
+  const [holdingMessageText, setHoldingMessageText] = useState('');
+  const effectiveHourlyLimit = Math.min(
+    outboundSettings.outboundMaxPerHour || 300,
+    Math.floor(3600 / ((outboundSettings.outboundMinGapSec || 5) + (outboundSettings.outboundJitterSec ?? 3) / 2))
+  );
 
   // Guardrail state
   const [maxDailyMessages, setMaxDailyMessages] = useState(500);
@@ -166,6 +207,7 @@ function AdminSettingsInner() {
         setMinDelaySec(s.guardrail.minDelaySec);
         setMaxRecipientsPerCampaign(s.guardrail.maxRecipientsPerCampaign);
         setCircuitBreakerErrors(s.guardrail.circuitBreakerErrors);
+        setOutboundSettings(Object.fromEntries(OUTBOUND_FIELDS.map(([key, , fallback]) => [key, s.guardrail[key] ?? fallback])));
 
         setSlaMinutes(s.slaHours.slaMinutes);
         setAssignMode(s.slaHours.assignMode);
@@ -183,6 +225,8 @@ function AdminSettingsInner() {
               ? 'HUMAN_TAKEOVER'
               : 'AI_ACTIVE'
           );
+          setQueueSettings(Object.fromEntries(QUEUE_FIELDS.map(([key, , fallback]) => [key, s.agentConfig[key] ?? fallback])));
+          setHoldingMessageText(s.agentConfig.holdingMessageText || '');
           setAgentName(s.agentConfig.agentName || 'Rani');
           setDebounceMs(s.agentConfig.debounceMs || 5000);
           setMaxDailyAiTurnsPerChat(s.agentConfig.maxDailyAiTurnsPerChat || 40);
@@ -208,6 +252,7 @@ function AdminSettingsInner() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           guardrail: {
+            ...outboundSettings,
             maxDailyMessages,
             minDelaySec,
             maxRecipientsPerCampaign,
@@ -223,6 +268,8 @@ function AdminSettingsInner() {
           },
           masterTags,
           agentConfig: {
+            ...queueSettings,
+            holdingMessageText,
             masterSwitch,
             defaultChatAgentMode,
             agentName,
@@ -834,6 +881,14 @@ function AdminSettingsInner() {
                         </div>
                       </div>
 
+                      <NumberSettings fields={QUEUE_FIELDS} values={queueSettings} onChange={setQueueSettings} />
+                      <label className="block px-5 pb-4 text-xs font-semibold text-[#0F232E]">
+                        Pesan penahan
+                        <input type="text" maxLength={300} value={holdingMessageText}
+                          onChange={(event) => setHoldingMessageText(event.target.value)}
+                          className="mt-1 h-9 w-full rounded-md border border-[#B0C4CF] px-3 text-xs" />
+                      </label>
+
                       <div className="px-5 py-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
                           <label className="block text-xs font-semibold text-[#0F232E] mb-1">
@@ -1188,6 +1243,10 @@ function AdminSettingsInner() {
                         </p>
                       </div>
                       <div className="divide-y divide-[#E8EFF3]">
+                        <NumberSettings fields={OUTBOUND_FIELDS} values={outboundSettings} onChange={setOutboundSettings} />
+                        <p className="px-5 pb-3 text-xs text-[#5C7685]">
+                          Perkiraan kapasitas bersama CS dan broadcast: {effectiveHourlyLimit} pesan otomatis per jam.
+                        </p>
                         <div className="px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                           <div>
                             <div className="text-[13px] font-semibold text-[#0F232E]">
@@ -1253,7 +1312,7 @@ function AdminSettingsInner() {
                               Circuit Breaker (Auto-Pause Error)
                             </div>
                             <div className="text-[11.5px] text-[#5C7685] mt-0.5">
-                              Otomatis menjeda broadcast jika terjadi error WAHA berturut-turut sebanyak X kali.
+                              Otomatis menjeda balasan dan broadcast jika WAHA gagal mengirim beberapa kali berturut-turut.
                             </div>
                           </div>
                           <input

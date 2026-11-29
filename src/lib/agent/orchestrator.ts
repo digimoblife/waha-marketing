@@ -28,6 +28,10 @@ import {
   recordTurnError,
 } from './turn-metrics';
 
+import { turnControl, type TurnResult } from './turn-control';
+import { GeminiAdmissionError } from './gemini-limiter';
+import { getOutboundStats, OutboundBlocked, paceOutbound, type OutboundKind } from '@/lib/outbound-pacer';
+
 export const SUPPORTED_GEMINI_MODELS = {
   primary: [
     { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash (Direkomendasikan — Cepat, Stabil & Multimodal)' },
@@ -99,12 +103,13 @@ async function getOrCreatePersonaCache(
   }
 
   try {
-    const created = await measureGeminiCall(model, 'cache', () =>
+    const created = await measureGeminiCall(model, 'cache', (abortSignal) =>
       ai.caches.create({
         model,
         config: {
           systemInstruction: staticInstruction,
           ttl: '3600s',
+          abortSignal,
         },
       })
     );
@@ -215,7 +220,12 @@ async function withHardTimeout<T>(
   timeoutMs: number,
   label: string
 ): Promise<T> {
+  const control = turnControl.getStore();
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (control?.signal.aborted) throw new GeminiAdmissionError('AGENT_CANCELLED');
+  control?.signal.addEventListener('abort', abort, { once: true });
+  if (control) timeoutMs = Math.max(1, Math.min(timeoutMs, control.modelDeadline - Date.now()));
   let timer: ReturnType<typeof setTimeout> | null = null;
   const timeoutPromise = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
@@ -228,6 +238,7 @@ async function withHardTimeout<T>(
     return await Promise.race([work(controller.signal), timeoutPromise]);
   } finally {
     if (timer) clearTimeout(timer);
+    control?.signal.removeEventListener('abort', abort);
   }
 }
 
@@ -278,8 +289,12 @@ async function runSingleModelWithTools(
       workingContents.push(candidateContent);
     }
 
+    const control = turnControl.getStore();
+    if (control?.signal.aborted) throw new GeminiAdmissionError('AGENT_CANCELLED');
+    if (control) control.usedTools = true;
     const responseParts: Part[] = [];
     for (const fc of functionCalls) {
+      if (control?.signal.aborted) throw new GeminiAdmissionError('AGENT_CANCELLED');
       const fnName = fc.name || 'unknown';
       const fnArgs = (fc.args as Record<string, unknown>) || {};
       const output = await executeAgentToolCall(fnName, fnArgs, req.toolContext);
@@ -335,10 +350,11 @@ async function runGeminiWithTools(req: ModelTurnRequest): Promise<string> {
       }
       return reply;
     } catch (err: any) {
+      if (err instanceof GeminiAdmissionError || turnControl.getStore()?.signal.aborted) throw err;
       lastError = err;
       const nextModel = fallbackChain[idx + 1];
       console.warn(
-        `[AgentOrchestrator] Model ${candidateModel} gagal (${err?.status || err?.message || 'error'})` +
+        `[AgentOrchestrator] Model ${candidateModel} gagal (${typeof err?.status === 'number' ? err.status : 'error'})` +
           (nextModel ? ` -> auto-fallback ke ${nextModel}` : ' -> tidak ada fallback tersisa')
       );
     }
@@ -376,9 +392,10 @@ function describeWahaFailure(res: any): string {
 async function isAgentStillAllowedToReply(chatId: string): Promise<{ allowed: boolean; reason: string }> {
   const [settings, chat] = await Promise.all([
     getWorkspaceSettings(),
-    prisma.chat.findUnique({ where: { id: chatId }, select: { agentMode: true } }),
+    prisma.chat.findUnique({ where: { id: chatId }, select: { agentMode: true, agentHelpReason: true } }),
   ]);
   if (!chat) return { allowed: false, reason: 'chat_not_found' };
+  if (chat.agentHelpReason) return { allowed: false, reason: 'admin_handoff' };
   const gate = evaluateBotGate({ fromMe: false, chatId, agentMode: chat.agentMode, settings });
   return { allowed: gate.shouldProcess, reason: gate.reason };
 }
@@ -386,7 +403,7 @@ async function isAgentStillAllowedToReply(chatId: string): Promise<{ allowed: bo
 type AgentDeliveryResult =
   | { status: 'sent'; msgId: string }
   | { status: 'skipped'; reason: string }
-  | { status: 'failed'; error: string };
+  | { status: 'failed'; error: string; reason: string };
 
 interface AgentDeliveryParams {
   chatId: string;
@@ -395,9 +412,13 @@ interface AgentDeliveryParams {
   replyToMsgId?: string;
   /** Autonomous replies re-check the bot gate right before sending. Admin-triggered sends do not. */
   respectBotGate?: boolean;
+  kind?: OutboundKind;
+  signal?: AbortSignal;
+  beforeSend?: () => Promise<boolean>;
 }
 
 function deliverAndRecordAgentMessage(params: AgentDeliveryParams) {
+  turnControl.getStore()?.beginDelivery();
   return measureAgentDelivery(() => deliverAgentMessage(params));
 }
 
@@ -410,12 +431,23 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
       ? params.replyToMsgId
       : undefined;
 
+  const control = turnControl.getStore();
+  const signal = params.signal ?? control?.signal;
+  const kind = params.kind ?? 'AI_REPLY';
   let gateReason = '';
   const gateStillOpen = async () => {
+    if (signal?.aborted || (control && Date.now() >= control.deadline)) {
+      gateReason = 'turn_cancelled';
+      return false;
+    }
+    if (params.beforeSend && !(await params.beforeSend())) {
+      gateReason = 'holding_obsolete';
+      return false;
+    }
     if (!params.respectBotGate) return true;
     const check = await isAgentStillAllowedToReply(params.chatId);
     gateReason = check.reason;
-    return check.allowed;
+    return check.allowed && !signal?.aborted && (!control || Date.now() < control.deadline);
   };
 
   if (!(await gateStillOpen())) {
@@ -423,24 +455,50 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
   }
 
   let wahaRes: any;
+  let failureReason = 'WAHA_FAILED';
   try {
-    wahaRes = await waha.deliverHumanLikeReply(params.chatId, params.replyText, {
-      replyTo: safeReplyTo,
-      beforeSend: gateStillOpen,
-    });
-    if (wahaRes?.skipped) {
-      return logSkippedDelivery(params.chatId, gateReason);
+    wahaRes = await paceOutbound(kind, async (waitAfterManual) => {
+      if (!(await gateStillOpen())) return { skipped: true };
+      if (kind === 'HOLDING') {
+        await waitAfterManual();
+        return await gateStillOpen() ? waha.sendText(params.chatId, params.replyText) : { skipped: true };
+      }
+      return waha.deliverHumanLikeReply(params.chatId, params.replyText, {
+        replyTo: safeReplyTo,
+        beforeSend: async () => {
+          await waitAfterManual();
+          const allowed = await gateStillOpen();
+          if (allowed) control?.markOutboundInFlight(true);
+          return allowed;
+        },
+      });
+    }, signal);
+    control?.markOutboundInFlight(false);
+    if (wahaRes?.skipped) return logSkippedDelivery(params.chatId, gateReason);
+    // Only retry a definitively rejected quote, never an ambiguous network failure.
+    if (safeReplyTo && isWahaSendFailure(wahaRes)
+      && /quot(?:e|ed)|stanza/i.test(describeWahaFailure(wahaRes))
+      && [400, 404, 422].includes(Number(wahaRes?.statusCode ?? wahaRes?.status))) {
+      wahaRes = await paceOutbound(kind, async (waitAfterManual) => {
+        await waitAfterManual();
+        if (!(await gateStillOpen())) return { skipped: true };
+        control?.markOutboundInFlight(true);
+        return waha.sendText(params.chatId, params.replyText);
+      }, signal);
+      control?.markOutboundInFlight(false);
+      if (wahaRes?.skipped) return logSkippedDelivery(params.chatId, gateReason);
     }
-
-    if (safeReplyTo && isWahaSendFailure(wahaRes)) {
-      // Fallback without quote if quoting failed in WAHA NOWEB
-      wahaRes = await waha.sendText(params.chatId, params.replyText);
+  } catch (error) {
+    control?.markOutboundInFlight(false);
+    if (error instanceof OutboundBlocked && error.reason === 'CANCELLED') {
+      return logSkippedDelivery(params.chatId, 'turn_cancelled');
     }
-  } catch (err: any) {
-    wahaRes = { error: err?.message || 'Koneksi ke WAHA gagal' };
+    failureReason = error instanceof OutboundBlocked ? error.reason : 'SEND_UNKNOWN';
+    wahaRes = { error: failureReason };
   }
 
   if (isWahaSendFailure(wahaRes)) {
+    if (Number(wahaRes?.statusCode ?? wahaRes?.status) >= 500) failureReason = 'SEND_UNKNOWN';
     const error = describeWahaFailure(wahaRes);
     await createLog(
       'ERROR',
@@ -449,7 +507,7 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
       { chatId: params.chatId },
       error
     );
-    return { status: 'failed', error };
+    return { status: 'failed', error, reason: failureReason };
   }
 
   const timestamp = new Date();
@@ -498,6 +556,7 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
         where: { id: existingOutgoing.id },
         data: {
           isAiGenerated: true,
+          outboundKind: kind,
           ackStatus: Math.max(existingOutgoing.ackStatus || 0, 1),
         },
       })
@@ -512,6 +571,7 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
           contactId: params.contactId,
           fromMe: true,
           isAiGenerated: true,
+          outboundKind: kind,
           body: params.replyText,
           mediaType: 'text',
           ackStatus: 1,
@@ -519,6 +579,7 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
         },
         update: {
           isAiGenerated: true,
+          outboundKind: kind,
           ackStatus: 1,
         },
       })
@@ -579,7 +640,7 @@ export async function summarizeMerchantMemoryAsync(
 
     const liteModel = agentConfig.liteModel || 'gemini-3.5-flash-lite';
     const liteThinking = buildModelThinkingConfig(liteModel, ThinkingLevel.LOW);
-    const res = await withHardTimeout(
+    const res = await measureGeminiCall(liteModel, 'generate', () => withHardTimeout(
       (signal) =>
         ai.models.generateContent({
           model: liteModel,
@@ -596,7 +657,7 @@ export async function summarizeMerchantMemoryAsync(
         }),
       10_000,
       `${liteModel} (MerchantMemory)`
-    );
+    ), true);
 
     const cleanSummary = sanitizeKnowledgeText(res.text || '').slice(0, 800);
     if (!cleanSummary) return;
@@ -621,14 +682,50 @@ export async function summarizeMerchantMemoryAsync(
 const CONSENT_AFFIRMATIVE_REGEX =
   /^(boleh|iya|ya|yap|oke|ok|siap|silakan|silahkan|boleh\s+kak|iya\s+kak|ok\s+kak|siap\s+kak|kabari\s+ya|tolong\s+kabari)[.!,\s]*$/i;
 
+export function gateFailure(reason: string, mode: string): TurnResult {
+  if (mode !== 'HUMAN_TAKEOVER') {
+    if (reason === 'master_switch_off') return { status: 'ESCALATED', reason: 'AGENT_OFF' };
+    if (reason === 'inside_working_hours') return { status: 'ESCALATED', reason: 'AGENT_OUTSIDE_SCHEDULE' };
+  }
+  return { status: 'CANCELLED', reason };
+}
+
+function deliveryResult(delivery: AgentDeliveryResult): TurnResult {
+  if (delivery.status === 'sent') return { status: 'SENT' };
+  if (delivery.status === 'failed') return { status: 'FAILED', reason: delivery.reason };
+  return gateFailure(delivery.reason, '');
+}
+
+export async function sendAgentHoldingMessage(
+  turn: FlushedChatTurn,
+  signal: AbortSignal,
+  stillWaiting: () => Promise<boolean>
+) {
+  const settings = await getWorkspaceSettings();
+  const checked = validateAgentOutput(settings.agentConfig.holdingMessageText, {
+    agentName: settings.agentConfig.agentName,
+    isRefundContext: false,
+  });
+  if (!checked.safe) return;
+  await deliverAgentMessage({
+    chatId: turn.chatId,
+    contactId: null,
+    replyText: checked.text,
+    respectBotGate: true,
+    kind: 'HOLDING',
+    signal,
+    beforeSend: stillWaiting,
+  });
+}
+
 /**
  * Main Orchestrator Entry Point: Executes a single debounced turn for a WhatsApp chat.
  */
-export function processFlushedAgentTurn(turn: FlushedChatTurn): Promise<void> {
+export function processFlushedAgentTurn(turn: FlushedChatTurn): Promise<TurnResult> {
   return measureAgentTurn(turn, () => runAgentTurn(turn));
 }
 
-async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
+async function runAgentTurn(turn: FlushedChatTurn): Promise<TurnResult> {
   const settings = await getWorkspaceSettings();
   const { agentConfig } = settings;
   const agentName = agentConfig.agentName || 'Rani';
@@ -649,7 +746,13 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
     },
   });
 
-  if (!chat) return;
+  if (!chat || chat.agentHelpReason || turnControl.getStore()?.signal.aborted) {
+    return { status: 'CANCELLED', reason: 'CHAT_UNAVAILABLE' };
+  }
+  const outbound = getOutboundStats();
+  if (outbound.circuitUntil || outbound.automaticLastHour >= settings.guardrail.outboundMaxPerHour) {
+    return { status: 'ESCALATED', reason: outbound.circuitUntil ? 'OUTBOUND_CIRCUIT' : 'OUTBOUND_LIMIT' };
+  }
 
   // Re-verify Bot Gate at flush time (in case Admin toggled Master Switch OFF or took over during the 5s window!)
   const gate = evaluateBotGate({
@@ -659,16 +762,14 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
     settings,
   });
   if (!gate.shouldProcess) {
-    return;
+    return gateFailure(gate.reason, chat.agentMode);
   }
 
   // Enforce per-chat daily turn limit
-  const quota = await checkAndIncrementDailyAiTurn(
-    chat.id,
-    agentConfig.maxDailyAiTurnsPerChat
-  );
-  if (!quota.allowed) {
-    return;
+  const control = turnControl.getStore();
+  const quota = control?.isRetry ? null : await checkAndIncrementDailyAiTurn(chat.id, agentConfig.maxDailyAiTurnsPerChat);
+  if (quota && !quota.allowed) {
+    return { status: 'ESCALATED', reason: 'DAILY_QUOTA' };
   }
 
   const openIssue = chat.supportIssues[0] || null;
@@ -685,14 +786,13 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
       data: { followupConsent: true },
     });
     const ackReply = `Baik kak, terima kasih! Begitu ada pembaruan atau kendalanya selesai ditangani tim teknis, ${agentName} langsung kabari Kakak lewat chat ini ya.`;
-    await deliverAndRecordAgentMessage({
+    return deliveryResult(await deliverAndRecordAgentMessage({
       chatId: chat.id,
       contactId: chat.contactId,
       replyText: ackReply,
       replyToMsgId: turn.lastMsgId,
       respectBotGate: true,
-    });
-    return;
+    }));
   }
 
   // Verify caller identity strictly on backend:
@@ -728,14 +828,13 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
       `Input diblokir oleh Pre-LLM Safety (${safety.action}) pada ${chat.id}`,
       { chatId: chat.id, action: safety.action, callerAccessLevel }
     );
-    await deliverAndRecordAgentMessage({
+    return deliveryResult(await deliverAndRecordAgentMessage({
       chatId: chat.id,
       contactId: chat.contactId,
       replyText: safety.safeImmediateReply,
       replyToMsgId: turn.lastMsgId,
       respectBotGate: true,
-    });
-    return;
+    }));
   }
 
   // Gather recent conversation history (last 16 messages)
@@ -746,7 +845,7 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
   });
   const orderedMessages = recentDbMessages.reverse();
 
-  const flushedIds = new Set(turn.items.map((i) => i.msgId));
+  const flushedIds = new Set([...turn.items.map((i) => i.msgId), ...(control?.pendingMessageIds() ?? [])]);
   const priorMessages = orderedMessages.filter((m) => !flushedIds.has(m.id));
 
   const contents: Content[] = [];
@@ -846,6 +945,7 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
   const cachedContentName = customRunnerForTest
     ? undefined
     : await getOrCreatePersonaCache(targetModel, staticInstruction);
+  if (control?.signal.aborted) return { status: 'CANCELLED', reason: 'TURN_CANCELLED' };
 
   const toolContext: ToolExecutionContext = {
     chatId: chat.id,
@@ -900,7 +1000,12 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
     );
     if (!safety.isRefundOrCancellation) {
       recordTurnError();
-      return;
+      if (turnControl.getStore()?.signal.aborted) return { status: 'CANCELLED', reason: 'TURN_CANCELLED' };
+      if (err instanceof GeminiAdmissionError && err.reason === 'AGENT_CANCELLED') {
+        return { status: 'ESCALATED', reason: 'AGENT_UNAVAILABLE' };
+      }
+      if (control?.sawRateLimit && !control.usedTools) return { status: 'RETRYABLE', reason: 'MODEL_BUDGET' };
+      return { status: 'FAILED', reason: err instanceof GeminiAdmissionError ? err.reason : 'GEMINI_FAILED' };
     }
     // The ticket is already recorded; tell the merchant without promising anything.
     rawReply = `Baik kak, permintaan Kakak sudah ${agentName} teruskan ke tim Admin Lapaq untuk ditinjau. Kami belum bisa memastikan hasilnya sekarang, nanti tim kami kabari Kakak lewat chat ini ya.`;
@@ -931,7 +1036,7 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
       replyToMsgId: turn.lastMsgId,
       respectBotGate: true,
     });
-    if (delivery.status !== 'sent') return;
+    if (delivery.status !== 'sent') return deliveryResult(delivery);
 
     // Clear one-time campaignContext once Agent has responded to merchant's first reply
     if (chat.campaignContext) {
@@ -946,8 +1051,9 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
     // Trigger lightweight background MerchantMemory update periodically
     const contactId = chat.contactId;
     if (contactId && orderedMessages.length >= 4 && orderedMessages.length % 4 === 0) {
-      void outsideTurnMetrics(() => summarizeMerchantMemoryAsync(contactId, chat.id, agentConfig));
+      void turnControl.exit(() => outsideTurnMetrics(() => summarizeMerchantMemoryAsync(contactId, chat.id, agentConfig)));
     }
+    return { status: 'SENT' };
   } catch (err: any) {
     recordTurnError();
     console.error(`[AgentOrchestrator] Failed delivering turn for ${chat.id}:`, err);
@@ -958,6 +1064,7 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
       { chatId: chat.id, model: targetModel },
       err?.message
     );
+    return { status: 'FAILED', reason: 'AGENT_ERROR' };
   }
 }
 

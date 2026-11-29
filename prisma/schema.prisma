@@ -78,6 +78,11 @@ model Chat {
   assignee         User?          @relation("AssignedChats", fields: [assigneeId], references: [id], onDelete: SetNull)
   reminderAt       DateTime?
   reminderNote     String?
+  agentHelpReason  String?
+  agentHelpSince   DateTime?
+  agentHelpLatest  DateTime?
+  agentHelpAcknowledgedAt DateTime?
+  agentPendingAt   DateTime?
   contactId        String?
   contact          Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
   createdAt        DateTime       @default(now())
@@ -90,6 +95,7 @@ model Chat {
   @@index([updatedAt])
   @@index([status])
   @@index([agentMode])
+  @@index([agentPendingAt])
   @@index([assigneeId])
   @@index([reminderAt])
 }
@@ -102,6 +108,7 @@ model Message {
   contact       Contact? @relation(fields: [contactId], references: [id], onDelete: SetNull)
   fromMe        Boolean  @default(false)
   isAiGenerated Boolean  @default(false)
+  outboundKind  String?
   body          String?
   mediaType     String?  // "text" | "image" | "document" | "audio" | "video"
   mediaUrl      String?

@@ -14,7 +14,9 @@ import { getWorkspaceSettings, isOutsideWorkingHours } from '@/lib/settings';
 import { waha } from '@/lib/waha';
 import { evaluateBotGate } from '@/lib/agent/security-guard';
 import { enqueueDebouncedMessage } from '@/lib/agent/debouncer';
-import { processFlushedAgentTurn } from '@/lib/agent/orchestrator';
+import { gateFailure, processFlushedAgentTurn, sendAgentHoldingMessage } from '@/lib/agent/orchestrator';
+import { flagAgentHelp } from '@/lib/agent/admin-handoff';
+import { getOutboundStats, outboundRejected, paceOutbound } from '@/lib/outbound-pacer';
 
 /**
  * WAHA Webhook Handler
@@ -24,6 +26,7 @@ import { processFlushedAgentTurn } from '@/lib/agent/orchestrator';
  * - 'session.status' (connection updates)
  */
 export async function POST(req: NextRequest) {
+  const receivedAt = new Date();
   try {
     const payload = await req.json();
     const event = payload.event;
@@ -463,8 +466,8 @@ export async function POST(req: NextRequest) {
                 }))
               );
               counts.sort((a, b) => a.count - b.count);
-              await prisma.chat.update({
-                where: { id: chatId },
+              await prisma.chat.updateMany({
+                where: { id: chatId, assigneeId: null },
                 data: { assigneeId: counts[0].id },
               });
             }
@@ -478,37 +481,70 @@ export async function POST(req: NextRequest) {
             settings,
           });
 
-          if (botGate.shouldProcess) {
+          const outbound = getOutboundStats();
+          const handoff = gateFailure(botGate.reason, updatedChat.agentMode);
+          const blocked = updatedChat.agentHelpReason || (outbound.circuitUntil ? 'OUTBOUND_CIRCUIT'
+            : outbound.automaticLastHour >= settings.guardrail.outboundMaxPerHour ? 'OUTBOUND_LIMIT' : null);
+          const queue = settings.agentConfig;
+          const needsHandoff = (botGate.shouldProcess ? blocked : null)
+            || (handoff.status === 'ESCALATED' ? handoff.reason : null);
+          if (needsHandoff || botGate.shouldProcess) {
+            await prisma.chat.updateMany({
+              where: { id: chatId, OR: [{ agentPendingAt: null }, { agentPendingAt: { lt: receivedAt } }] },
+              data: { agentPendingAt: receivedAt },
+            });
+          }
+
+          if (needsHandoff) {
+            await flagAgentHelp(chatId, needsHandoff, receivedAt);
+          } else if (botGate.shouldProcess) {
+            const recentlyAnswered = updatedChat.lastMessageAt && await prisma.message.findFirst({
+              where: {
+                chatId, fromMe: true,
+                outboundKind: 'AI_REPLY',
+                timestamp: { gte: new Date(Date.now() - 30 * 60_000) },
+              },
+              select: { id: true },
+            });
             enqueueDebouncedMessage({
               chatId,
               senderPhone: phone,
-              item: {
-                msgId,
-                text,
-                mediaType,
-                mediaUrl,
-                quotedBody,
-                timestamp,
+              item: { msgId, text, mediaType, mediaUrl, quotedBody, timestamp, receivedAtMs: receivedAt.getTime() },
+              debounceMs: queue.debounceMs,
+              queue: {
+                limit: queue.maxConcurrentTurns,
+                maxWaitMs: queue.maxQueueWaitSec * 1000,
+                modelBudgetMs: queue.turnModelBudgetMs,
+                priority: ['STEP_BY_STEP', 'WAITING_TECH'].includes(updatedChat.agentMode) ? 0
+                  : recentlyAnswered ? 1 : 2,
+                holdingAfterMs: queue.holdingMessageAfterSec * 1000,
+                onHolding: sendAgentHoldingMessage,
+                onEscalate: async (turn, reason) => {
+                  await flagAgentHelp(turn.chatId, reason, new Date(turn.items.at(-1)!.receivedAtMs!));
+                  if (settings.slaHours.awayEnabled && !['SEND_UNKNOWN', 'WAHA_FAILED'].includes(reason)) {
+                    void sendAwayMessage(turn.chatId).catch(() => undefined);
+                  }
+                },
               },
-              debounceMs: settings.agentConfig.debounceMs,
-              onFlush: processFlushedAgentTurn,
+              onFlush: async (turn) => {
+                const result = await processFlushedAgentTurn(turn);
+                if (result.status === 'SENT') {
+                  await prisma.chat.updateMany({
+                    where: { id: chatId, agentPendingAt: { lte: new Date(turn.items.at(-1)!.receivedAtMs!) } },
+                    data: { agentPendingAt: null },
+                  });
+                }
+                return result;
+              },
             });
-          } else if (
-            settings.slaHours.awayEnabled &&
-            !updatedChat.isGroup &&
-            settings.slaHours.awayMessage &&
-            isOutsideWorkingHours(new Date(), settings.slaHours.workStart, settings.slaHours.workEnd)
-          ) {
-            // Static Away Message only runs when AI Bot is not handling the message
-            const twentyFourHoursAgo = Date.now() - 24 * 60 * 60 * 1000;
-            const lastSent = updatedChat.lastAwaySentAt ? updatedChat.lastAwaySentAt.getTime() : 0;
-            if (lastSent < twentyFourHoursAgo) {
-              await waha.sendText(chatId, settings.slaHours.awayMessage);
-              await prisma.chat.update({
-                where: { id: chatId },
-                data: { lastAwaySentAt: new Date() },
-              });
-            }
+          }
+
+          if ((!botGate.shouldProcess || needsHandoff) && settings.slaHours.awayEnabled
+            && !updatedChat.isGroup && chatId !== 'status@broadcast' && updatedChat.agentMode !== 'HUMAN_TAKEOVER'
+            && settings.slaHours.awayMessage
+            && isOutsideWorkingHours(new Date(), settings.slaHours.workStart, settings.slaHours.workEnd)) {
+            // Keep the webhook response independent of the outbound queue.
+            void sendAwayMessage(chatId).catch(() => undefined);
           }
         } catch (autoErr) {
           console.warn('[Webhook] Automation hook skipped:', autoErr);
@@ -551,4 +587,39 @@ export async function POST(req: NextRequest) {
     await createLog('ERROR', 'ERROR', `Webhook error: ${err.message}`, undefined, err.message);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
+}
+
+
+async function sendAwayMessage(chatId: string) {
+  await paceOutbound('AWAY', async (waitAfterManual) => {
+    await waitAfterManual();
+    const [settings, chat] = await Promise.all([
+      getWorkspaceSettings(),
+      prisma.chat.findUnique({ where: { id: chatId } }),
+    ]);
+    const now = new Date();
+    if (!chat || chat.agentMode === 'HUMAN_TAKEOVER' || !settings.slaHours.awayEnabled
+      || !isOutsideWorkingHours(now, settings.slaHours.workStart, settings.slaHours.workEnd)
+      || (chat.lastAwaySentAt && now.getTime() - chat.lastAwaySentAt.getTime() < 86_400_000)) {
+      return { skipped: true };
+    }
+    const gate = evaluateBotGate({ fromMe: false, chatId, settings, agentMode: chat.agentMode });
+    if (gate.shouldProcess && !chat.agentHelpReason) return { skipped: true };
+    const text = settings.slaHours.awayMessage;
+    const result = await waha.sendText(chatId, text);
+    if (!outboundRejected(result)) {
+      const rawId = result?.key?.id ?? result?.id;
+      const id = typeof rawId === 'string' && rawId.startsWith('true_') ? rawId
+        : typeof rawId === 'string' ? `true_${chatId}_${rawId}` : `away_${chatId}_${now.getTime()}`;
+      markMessageProcessed(id);
+      if (typeof rawId === 'string') markMessageProcessed(rawId);
+      await prisma.chat.update({ where: { id: chatId }, data: { lastAwaySentAt: now } });
+      await prisma.message.upsert({
+        where: { id },
+        create: { id, chatId, fromMe: true, body: text, mediaType: 'text', outboundKind: 'AWAY', timestamp: now, ackStatus: 1 },
+        update: { outboundKind: 'AWAY' },
+      });
+    }
+    return result;
+  });
 }

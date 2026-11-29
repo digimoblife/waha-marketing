@@ -119,7 +119,7 @@ Semua jalur yang sekarang memanggil `cancelDebouncedChat` / `cancelAllDebouncedC
 | Operator kirim pesan manual | `src/app/api/messages/route.ts:160` | Hapus `pending` lane dan keluarkan dari antrean slot; operator sudah menangani chat. |
 | Ubah status/aksi massal chat | `src/app/api/chats/route.ts:151`, `:196` | Sama. |
 | Ubah `agentMode` | `src/app/api/chats/[id]/agent-mode/route.ts:29` | Sama. |
-| Master Switch → `OFF` | `src/app/api/admin/agent/settings/route.ts:74` | Sebelum menghapus antrean, tandai setiap chat yang belum tertangani untuk admin secara persisten sesuai §6.3; **tanpa** memanggil LLM atau menunda pesan masuk. |
+| Master Switch → `OFF` | `src/app/api/admin/agent/settings/route.ts:74` | Batalkan pekerjaan otomatis dan simpan penanda bantuan admin untuk chat yang belum tertangani sesuai §6.3. Pesan tetap masuk tanpa pemanggilan LLM. |
 
 Turn yang sudah `THINKING` boleh selesai di latar belakang, tetapi hasilnya wajib dibuang jika gate tertutup, job dibatalkan atau dieskalasi, atau tenggat terlewati. Pemeriksaan gate saja tidak cukup; periksa juga status dan tenggat tepat sebelum mengirim.
 
@@ -335,7 +335,7 @@ Pada skenario ketiga, antrean memang diharapkan terbentuk. Ini perilaku yang ben
    - WAHA diarahkan ke *mock* agar tidak mengirim pesan WA sungguhan.
 4. Tetapkan default `maxConcurrentTurns` dari p95 `thinkMs` dan λ puncak yang terukur.
 
-Jalankan baseline Fase 0 dari root repositori dengan `npm run agent:load` untuk skenario 10, 30, dan 100 chat, atau `npm run agent:load -- 30` untuk satu skenario. Script memanggil handler webhook, debouncer, orchestrator, dan klien pengiriman aplikasi dengan penyimpanan tiruan di memori. Gemini tiruan merespons dalam 2–8 detik dan memicu satu 429 untuk menguji fallback. WAHA tiruan tidak mengirim WhatsApp dan jeda seen/typing dinonaktifkan saat simulasi. Ringkasan menampilkan jumlah balasan, p50/p95 per tahap, jumlah panggilan Gemini, 429, dan percobaan fallback. Untuk Fase 1, sesuaikan fixture dan kriteria simulasi dengan tenggat, pacer, dan hasil eskalasi yang mulai berlaku pada fase itu.
+Jalankan `npm run agent:load` dari root repositori untuk skenario 10, 30, dan 100 chat, atau `npm run agent:load -- 30` untuk satu skenario. Script memakai handler webhook, debouncer, orchestrator, dan klien pengiriman aplikasi dengan penyimpanan tiruan di memori. Gemini tiruan merespons dalam 2–8 detik dan memicu satu 429 per proses untuk menguji fallback. WAHA tiruan tidak mengirim WhatsApp dan jeda seen/typing dinonaktifkan saat simulasi. Ringkasan menampilkan jumlah balasan, p50/p95 per tahap, jarak kirim terkecil, jumlah panggilan Gemini, 429, dan percobaan fallback. Pada Fase 1, simulasi memakai 3 slot, jeda minimum 2 detik tanpa jitter, dan batas RPM yang dinaikkan agar hasil mengukur antrean dan jalur kirim. Uji terpisah memeriksa batas Gemini, tenggat, pemutus kirim, dan eskalasi.
 
 Log `AGENT` dengan `details.event = agent_turn_metrics` memuat identitas chat dan turn, hasil, dan tiga durasi. `waitMs` diukur dari pesan terakhir masuk debouncer sampai orchestrator mulai. `thinkMs` mencakup gate, penyusunan konteks, dan model hingga tahap pengiriman dimulai atau turn berhenti. `deliverMs` mencakup gate akhir, simulasi mengetik, WAHA, dan pencatatan hasil jika tahap kirim dimulai. Hitungan Gemini mengelompokkan pemanggilan selama turn berdasarkan model dan operasi, termasuk pembuatan cache dan embedding bila dipakai. Pekerjaan latar belakang seperti ringkasan memori tidak masuk hitungan turn. Log metrik tidak menyimpan isi pesan, prompt, respons, atau detail error.
 
@@ -425,6 +425,24 @@ Fase 1 bisa dirilis sendiri dengan keterbatasan antrean memori yang jelas. Fase 
 
 ---
 
+### Catatan operasional Fase 1
+
+- Terapkan perubahan skema Prisma melalui prosedur database proyek sebelum menjalankan versi Fase 1. Metadata penanganan tersimpan di chat dan jenis pengiriman otomatis disimpan di pesan.
+- Pacing berlaku untuk satu sesi WAHA aktif yang dipakai workspace. Pemilihan pesan dilakukan saat jalur tersedia, kemudian simulasi mengetik berjalan sebelum pemeriksaan terakhir. Pengiriman manual yang dimulai saat itu menggeser jadwal otomatis berikutnya.
+- Batas Gemini memakai jendela bergulir 60 detik. Percobaan ulang setelah 429 hanya memulai ulang turn yang belum menjalankan tool, agar perubahan yang dilakukan tool tidak terulang.
+- Pemulihan Fase 1 menandai pekerjaan yang belum tertangani agar terlihat oleh admin. Pemulihan giliran AI setelah restart masuk Fase 2.
+- Batas atau pemutus pengiriman menjeda broadcast. Operator dapat melanjutkan kampanye setelah kondisi pulih. Balasan manual tetap tersedia selama WAHA dapat dijangkau.
+
+Hasil simulasi mock Fase 1 dengan jeda minimum 2 detik:
+
+| Chat serentak | Balasan | Waktu tunggu p50 / p95 | Jarak kirim terkecil |
+| ---: | ---: | ---: | ---: |
+| 10 | 10 | 13,8 / 32,2 dtk | 2.002 ms |
+| 30 | 30 | 43,4 / 73,7 dtk | 2.001 ms |
+| 100 | 100 | 117,6 / 213,3 dtk | 2.001 ms |
+
+Setiap skenario memulihkan satu 429 simulasi melalui fallback. Angka waktu tunggu mengukur antrean sebelum pemrosesan dan berlaku untuk konfigurasi simulasi.
+
 ## 14. Risiko
 
 | Risiko | Mitigasi |
@@ -465,7 +483,7 @@ Bagian ini ditujukan bagi pelaksana (pengembang atau agen AI). Dokumen ini dibac
 | Fase | Status | Branch / PR | Catatan |
 | :--- | :--- | :--- | :--- |
 | 0 — Ukur | Selesai | `feat/agent-queue-fase-0` | Metrik per turn, simulasi mock 10/30/100, dan 60 tes termasuk integrasi PostgreSQL + pgvector lulus. |
-| 1 — Pembatas memori | Belum dikerjakan | — | Mulai setelah Fase 0 di-merge. |
+| 1 — Pembatas memori | Selesai | `feat/agent-queue-fase-1` | 75 tes lulus, termasuk PostgreSQL + pgvector. Simulasi 10/30/100 lulus. |
 | 2 — Antrean persisten | Belum dikerjakan | — | Mulai setelah Fase 1 di-merge dan stabil. |
 | 3 — Visibilitas | Belum dikerjakan | — | Mulai setelah Fase 2 di-merge. |
 

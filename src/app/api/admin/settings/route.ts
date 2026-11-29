@@ -1,3 +1,4 @@
+import { handoffDebouncedChats, setTurnQueueLimit } from '@/lib/agent/debouncer';
 import { NextRequest, NextResponse } from 'next/server';
 import { getWorkspaceSettings, saveWorkspaceSettings } from '@/lib/settings';
 import { saveAgentSecrets } from '@/lib/agent/secrets';
@@ -31,6 +32,8 @@ export async function PUT(req: NextRequest) {
       });
     }
     const updated = await saveWorkspaceSettings(body);
+    if (updated.agentConfig.masterSwitch === 'OFF') await handoffDebouncedChats('AGENT_OFF');
+    else setTurnQueueLimit(updated.agentConfig.maxConcurrentTurns);
     const user = await getRequestUser(req);
 
     await createLog(

@@ -12,6 +12,7 @@ import NewChatModal from '@/components/NewChatModal';
 import ImportContactModal from '@/components/ImportContactModal';
 import { extractStanzaId } from '@/lib/msg-cache';
 import { sanitizePhone } from '@/lib/phone';
+import { agentHelpLabel } from '@/lib/agent/help-labels';
 
 function InboxWorkspaceInner() {
   const searchParams = useSearchParams();
@@ -25,6 +26,7 @@ function InboxWorkspaceInner() {
     notify,
   } = useWorkspace();
 
+  const [availabilityReason, setAvailabilityReason] = useState<string | null>(null);
   const [chats, setChats] = useState<any[]>([]);
   const [contacts, setContacts] = useState<any[]>([]);
   const [operators, setOperators] = useState<any[]>([]);
@@ -79,6 +81,10 @@ function InboxWorkspaceInner() {
             c.agentMode,
             c.assigneeId,
             c.reminderAt,
+            c.agentHelpReason,
+            c.agentHelpSince,
+            c.agentHelpLatest,
+            c.agentHelpAcknowledgedAt,
             c.reminderNote,
             c.contact?.id,
             c.contact?.tags,
@@ -163,9 +169,15 @@ function InboxWorkspaceInner() {
     fetchChats();
     fetchContacts();
     fetchAuxData();
+    const refreshAgentAvailability = async () => {
+      const res = await fetch('/api/agent/availability', { cache: 'no-store' });
+      if (res.ok) setAvailabilityReason((await res.json()).reason);
+    };
+    void refreshAgentAvailability().catch(() => undefined);
 
     const interval = setInterval(() => {
       fetchChats();
+      void refreshAgentAvailability().catch(() => undefined);
     }, 5000);
 
     return () => clearInterval(interval);
@@ -341,7 +353,12 @@ function InboxWorkspaceInner() {
   return (
     <div className="flex-1 flex min-h-0 h-full w-full overflow-hidden">
       {/* Column 1: Inbox Conversation List (Full width on mobile when no chat open) */}
-      <div className={`${mobileChatOpen ? 'hidden md:flex' : 'flex'} w-full md:w-auto h-full`}>
+      <div className={`${mobileChatOpen ? 'hidden md:flex' : 'flex'} w-full md:w-auto h-full flex-col`}>
+        {availabilityReason && (
+          <div className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+            {agentHelpLabel(availabilityReason)}
+          </div>
+        )}
         <InboxList
           chats={chats}
           selectedChatId={selectedChatId}
@@ -374,52 +391,65 @@ function InboxWorkspaceInner() {
       <div className={`${mobileChatOpen ? 'flex' : 'hidden md:flex'} flex-1 min-w-0 h-full`}>
         {selectedChatId && selectedChatData ? (
           <>
-            <InboxChatPanel
-              key={selectedChatId}
-              chatId={selectedChatId}
-              chatData={selectedChatData}
-              messages={messages}
-              loadingMessages={loadingMessages}
-              operators={operators}
-              templates={templates}
-              sessionStatus={sessionStatus}
-              onOpenQR={openQRModal}
-              onBackMobile={() => setMobileChatOpen(false)}
-              onToggleInspector={() => {
-                if (typeof window !== 'undefined' && window.innerWidth < 1280) {
-                  setInspectorMobileOpen((v) => !v);
-                } else {
-                  setInspectorDesktopOpen((v) => !v);
-                }
-              }}
-              onChangeAssignee={async (assigneeId) => {
-                const op = operators.find((o) => o.id === assigneeId);
-                await patchChatMeta(
-                  { assigneeId: assigneeId || null },
-                  op ? `Obrolan ditugaskan ke ${op.name}` : 'PIC obrolan dikosongkan'
-                );
-              }}
-              onChangeStatus={async (status) => {
-                const map: Record<string, string> = {
-                  OPEN: 'Open',
-                  FOLLOW_UP: 'Follow Up',
-                  RESOLVED: 'Selesai',
-                };
-                await patchChatMeta({ status }, `Status diubah ke ${map[status] || status}`);
-              }}
-              onCompleteReminder={async () => {
-                await patchChatMeta({ clearReminder: true }, 'Pengingat follow-up ditandai selesai');
-              }}
-              onChangeAgentMode={async (nextMode) => {
-                await patchChatMeta(
-                  { agentMode: nextMode },
-                  nextMode === 'HUMAN_TAKEOVER'
-                    ? 'Obrolan diambil alih manual oleh Operator'
-                    : 'Agentic CS diaktifkan kembali untuk obrolan ini'
-                );
-              }}
-              onSendMessage={handleSendMessage}
-            />
+            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+              {selectedChatData.agentHelpReason && (
+                <div className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  <span>{agentHelpLabel(selectedChatData.agentHelpReason)}</span>
+                  {!selectedChatData.agentHelpAcknowledgedAt && (
+                    <button type="button" className="font-semibold underline"
+                      onClick={() => void patchChatMeta({ acknowledgeAgentHelp: true }, 'Pemberitahuan dibaca')}>
+                      Tandai dibaca
+                    </button>
+                  )}
+                </div>
+              )}
+              <InboxChatPanel
+                key={selectedChatId}
+                chatId={selectedChatId}
+                chatData={selectedChatData}
+                messages={messages}
+                loadingMessages={loadingMessages}
+                operators={operators}
+                templates={templates}
+                sessionStatus={sessionStatus}
+                onOpenQR={openQRModal}
+                onBackMobile={() => setMobileChatOpen(false)}
+                onToggleInspector={() => {
+                  if (typeof window !== 'undefined' && window.innerWidth < 1280) {
+                    setInspectorMobileOpen((v) => !v);
+                  } else {
+                    setInspectorDesktopOpen((v) => !v);
+                  }
+                }}
+                onChangeAssignee={async (assigneeId) => {
+                  const op = operators.find((o) => o.id === assigneeId);
+                  await patchChatMeta(
+                    { assigneeId: assigneeId || null },
+                    op ? `Obrolan ditugaskan ke ${op.name}` : 'PIC obrolan dikosongkan'
+                  );
+                }}
+                onChangeStatus={async (status) => {
+                  const map: Record<string, string> = {
+                    OPEN: 'Open',
+                    FOLLOW_UP: 'Follow Up',
+                    RESOLVED: 'Selesai',
+                  };
+                  await patchChatMeta({ status }, `Status diubah ke ${map[status] || status}`);
+                }}
+                onCompleteReminder={async () => {
+                  await patchChatMeta({ clearReminder: true }, 'Pengingat follow-up ditandai selesai');
+                }}
+                onChangeAgentMode={async (nextMode) => {
+                  await patchChatMeta(
+                    { agentMode: nextMode },
+                    nextMode === 'HUMAN_TAKEOVER'
+                      ? 'Obrolan diambil alih manual oleh Operator'
+                      : 'Agentic CS diaktifkan kembali untuk obrolan ini'
+                  );
+                }}
+                onSendMessage={handleSendMessage}
+              />
+            </div>
 
             <MerchantInspector
               chatId={selectedChatId}

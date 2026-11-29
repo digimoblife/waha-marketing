@@ -1,3 +1,4 @@
+import { OutboundBlocked, paceOutbound } from './outbound-pacer';
 import { prisma } from './prisma';
 import { waha } from './waha';
 import { createLog } from './logger';
@@ -140,7 +141,14 @@ async function runBroadcastLoop(campaignId: string) {
     });
 
     try {
-      const wahaRes = await waha.sendText(nextRecipient.jid, personalizedText);
+      const wahaRes = await paceOutbound('BROADCAST', async (waitAfterManual) => {
+        await waitAfterManual();
+        const current = await prisma.broadcastCampaign.findUnique({
+          where: { id: campaignId }, select: { status: true },
+        });
+        if (current?.status !== 'RUNNING') throw new OutboundBlocked('CANCELLED');
+        return waha.sendText(nextRecipient.jid, personalizedText);
+      });
       if (wahaRes?.error || wahaRes?.statusCode >= 400) {
         throw new Error(wahaRes?.message || wahaRes?.error || 'WAHA menolak pengiriman');
       }
@@ -203,6 +211,7 @@ async function runBroadcastLoop(campaignId: string) {
             chatId: nextRecipient.jid,
             contactId: nextRecipient.contactId || null,
             fromMe: true,
+            outboundKind: 'BROADCAST',
             body: personalizedText,
             mediaType: 'text',
             ackStatus: 1,
@@ -224,6 +233,14 @@ async function runBroadcastLoop(campaignId: string) {
 
       consecutiveErrors = 0;
     } catch (err: any) {
+      if (err instanceof OutboundBlocked && ['OUTBOUND_LIMIT', 'OUTBOUND_CIRCUIT', 'CANCELLED'].includes(err.reason)) {
+        if (err.reason !== 'CANCELLED') {
+          await prisma.broadcastCampaign.updateMany({
+            where: { id: campaignId, status: 'RUNNING' }, data: { status: 'PAUSED' },
+          });
+        }
+        break;
+      }
       consecutiveErrors++;
       const errMsg = err?.message || 'Gagal mengirim pesan';
 

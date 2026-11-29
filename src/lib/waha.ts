@@ -152,6 +152,7 @@ export const waha = {
     const hasLink = /(https?:\/\/[^\s]+|www\.[^\s]+)/i.test(text);
     const res = await fetch(`${WAHA_URL}/api/sendText`, {
       method: 'POST',
+      signal: AbortSignal.timeout(20_000),
       headers: getHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({
         session,
@@ -161,13 +162,15 @@ export const waha = {
         linkPreview: hasLink ? true : undefined,
       }),
     });
-    return await res.json();
+    const result = await res.json();
+    return res.ok ? result : { ...result, statusCode: res.status };
   },
 
   async sendSeen(chatId: string, session = DEFAULT_SESSION) {
     try {
       const res = await fetch(`${WAHA_URL}/api/sendSeen`, {
         method: 'POST',
+        signal: AbortSignal.timeout(3_000),
         headers: getHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ session, chatId }),
       });
@@ -181,6 +184,7 @@ export const waha = {
     try {
       const res = await fetch(`${WAHA_URL}/api/startTyping`, {
         method: 'POST',
+        signal: AbortSignal.timeout(3_000),
         headers: getHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ session, chatId }),
       });
@@ -194,6 +198,7 @@ export const waha = {
     try {
       const res = await fetch(`${WAHA_URL}/api/stopTyping`, {
         method: 'POST',
+        signal: AbortSignal.timeout(3_000),
         headers: getHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ session, chatId }),
       });

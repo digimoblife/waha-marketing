@@ -36,7 +36,8 @@ function updateChat({ where, data }) {
 globalThis.prisma = {
   appSetting: {
     findMany: async () => [
-      { key: 'agent_config', value: JSON.stringify({ masterSwitch: 'ON_ALWAYS' }) },
+      { key: 'agent_config', value: JSON.stringify({ masterSwitch: 'ON_ALWAYS', geminiRpmLimit: 2000, holdingMessageAfterSec: 0 }) },
+      { key: 'guardrail', value: JSON.stringify({ outboundMinGapSec: 2, outboundJitterSec: 0, outboundMaxPerHour: 2000 }) },
     ],
     findUnique: async () => null,
   },
@@ -56,6 +57,13 @@ globalThis.prisma = {
       return chats.get(where.id);
     },
     update: async (query) => updateChat(query),
+    updateMany: async ({ where, data }) => {
+      const chat = chats.get(where.id);
+      if (!chat) return { count: 0 };
+      if (where.agentPendingAt?.lte && !(chat.agentPendingAt <= where.agentPendingAt.lte)) return { count: 0 };
+      updateChat({ where: { id: where.id }, data });
+      return { count: 1 };
+    },
     deleteMany: noLegacyRows,
     findUnique: async ({ where }) => chats.get(where.id) ?? null,
   },
@@ -63,7 +71,9 @@ globalThis.prisma = {
     updateMany: noLegacyRows,
     findFirst: async () => null,
     findUnique: async ({ where }) => messages.get(where.id) ?? null,
-    findMany: async ({ where }) => [...messages.values()].filter((message) => message.chatId === where.chatId),
+    findMany: async ({ where }) => Array.from(messages.values()).filter((message) => (
+      where.chatId ? message.chatId === where.chatId : message.fromMe && message.outboundKind
+    )),
     create: async ({ data }) => {
       assert.ok(chats.has(data.chatId));
       messages.set(data.id, data);
@@ -84,13 +94,17 @@ globalThis.prisma = {
 };
 
 let sends = 0;
+const sendTimes = [];
 let generationCalls = 0;
 let injectedRateLimits = 0;
 let mockError;
 globalThis.fetch = async (input, options) => {
   const url = new URL(input instanceof Request ? input.url : input);
   if (url.hostname === 'waha-mock.invalid') {
-    if (url.pathname === '/api/sendText') return Response.json({ id: `load_reply_${++sends}` });
+    if (url.pathname === '/api/sendText') {
+      sendTimes.push(performance.now());
+      return Response.json({ id: `load_reply_${++sends}` });
+    }
     if (['/api/sendSeen', '/api/startTyping', '/api/stopTyping'].includes(url.pathname)) {
       return Response.json({ ok: true });
     }
@@ -149,7 +163,7 @@ for (const [scenario, count] of counts.entries()) {
     assert.equal((await response.json()).processed, 'message');
   }
 
-  const deadline = performance.now() + 45_000;
+  const deadline = performance.now() + 300_000;
   while (!chatIds.every((id) => metrics.has(id)) && performance.now() < deadline) {
     if (mockError) throw mockError;
     await delay(50);
@@ -160,6 +174,9 @@ for (const [scenario, count] of counts.entries()) {
   assert.equal(results.length, count, 'Every synthetic chat should produce a turn metric');
   assert.ok(results.every((result) => result.outcome === 'sent'));
   assert.equal(sends - before.sends, count);
+  const gaps = sendTimes.slice(before.sends + 1).map((at, index) => at - sendTimes[before.sends + index]);
+  const minGapMs = Math.floor(Math.min(...gaps));
+  assert.ok(minGapMs >= 2000, `Minimum dispatch interval was ${minGapMs} ms`);
   const sum = (key) => results.reduce((total, result) => total + result[key], 0);
   const countCalls = (operation) => results
     .flatMap((result) => result.calls)
@@ -174,6 +191,7 @@ for (const [scenario, count] of counts.entries()) {
   console.log(JSON.stringify({
     chats: count,
     replies: sends - before.sends,
+    minGapMs,
     elapsedMs: Math.round(performance.now() - startedAt),
     waitMs: stats(results.map((r) => r.waitMs)),
     thinkMs: stats(results.map((r) => r.thinkMs)),

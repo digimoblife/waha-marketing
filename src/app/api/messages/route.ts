@@ -1,3 +1,5 @@
+import { recordManualOutbound } from '@/lib/outbound-pacer';
+import { clearedAgentHelp } from '@/lib/agent/admin-handoff';
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs/promises';
 import path from 'path';
@@ -200,6 +202,7 @@ export async function POST(req: NextRequest) {
     const wahaReplyTo =
       replyTo && !String(replyTo).startsWith('out_') ? replyTo : undefined;
 
+    recordManualOutbound();
     let wahaRes: any;
     if (mediaUrl) {
       let fileToSend = dockerUrl || mediaUrl;
@@ -264,6 +267,13 @@ export async function POST(req: NextRequest) {
       throw new Error(errorMsg);
     }
 
+    recordManualOutbound();
+    if (!keepAiActive) {
+      await prisma.chat.update({
+        where: { id: chatId },
+        data: { ...clearedAgentHelp, agentPendingAt: null },
+      });
+    }
     const stanzaId = wahaRes?.key?.id || wahaRes?.id || wahaRes?._data?.id;
     const msgId = stanzaId ? `true_${chatId}_${stanzaId}` : `out_${Date.now()}`;
 

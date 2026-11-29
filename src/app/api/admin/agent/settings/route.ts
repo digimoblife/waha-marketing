@@ -4,7 +4,7 @@ import { getRequestUser } from '@/lib/session-user';
 import { createLog } from '@/lib/logger';
 import { embedText768 } from '@/lib/agent/embeddings';
 import { getAgentKeyStatus, saveAgentSecrets } from '@/lib/agent/secrets';
-import { cancelAllDebouncedChats } from '@/lib/agent/debouncer';
+import { handoffDebouncedChats, setTurnQueueLimit } from '@/lib/agent/debouncer';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,7 +71,9 @@ export async function PATCH(req: NextRequest) {
       : await getWorkspaceSettings();
 
     if (updated.agentConfig.masterSwitch === 'OFF') {
-      cancelAllDebouncedChats();
+      await handoffDebouncedChats('AGENT_OFF');
+    } else {
+      setTurnQueueLimit(updated.agentConfig.maxConcurrentTurns);
     }
 
     if (configPayload) {

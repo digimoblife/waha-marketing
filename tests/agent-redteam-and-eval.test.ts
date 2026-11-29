@@ -30,6 +30,7 @@ execSync(`npx prisma db push --skip-generate && node scripts/setup-pgvector-inde
 const { prisma } = await import('../src/lib/prisma.ts');
 const { waha } = await import('../src/lib/waha.ts');
 const { saveWorkspaceSettings } = await import('../src/lib/settings.ts');
+await saveWorkspaceSettings({ guardrail: { outboundMinGapSec: 2, outboundJitterSec: 0 } });
 const { containsForbiddenInternalTerm, containsOrphanRoute } = await import(
   '../src/lib/agent/knowledge-sanitizer.ts'
 );

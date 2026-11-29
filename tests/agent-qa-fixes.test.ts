@@ -25,6 +25,7 @@ execSync(`npx prisma db push --skip-generate && node scripts/setup-pgvector-inde
 const { prisma } = await import('../src/lib/prisma.ts');
 const { waha } = await import('../src/lib/waha.ts');
 const { saveWorkspaceSettings } = await import('../src/lib/settings.ts');
+await saveWorkspaceSettings({ guardrail: { outboundMinGapSec: 2, outboundJitterSec: 0 } });
 const { processFlushedAgentTurn, sendIssueResolvedFollowup, setOrchestratorModelRunnerForTest } =
   await import('../src/lib/agent/orchestrator.ts');
 const { executeAgentToolCall } = await import('../src/lib/agent/tools.ts');
@@ -208,4 +209,108 @@ test('QA-06: 12 concurrent escalations all get unique ticket codes', async () =>
   const codes = (await prisma.supportIssue.findMany({ where: { chatId: { in: chatIds } } })).map((i) => i.code);
   assert.equal(codes.length, 12);
   assert.equal(new Set(codes).size, 12);
+});
+
+async function incomingForQueue(chatId: string, suffix: string) {
+  const { POST } = await import('../src/app/api/webhook/route.ts');
+  const response = await POST(new NextRequest('http://localhost/api/webhook', {
+    method: 'POST',
+    body: JSON.stringify({
+      event: 'message',
+      payload: {
+        id: `false_${chatId}_phase1${suffix}`,
+        fromMe: false,
+        from: chatId,
+        body: 'Kak, saya gagal menyimpan produk di Lapaq.',
+      },
+    }),
+  }));
+  assert.equal(response.status, 200);
+}
+
+test('an OFF agent surfaces an unassigned chat until a human successfully replies', async () => {
+  const chatId = '6281200000110@c.us';
+  await setup(chatId, 'OFF');
+  let called = false;
+  setOrchestratorModelRunnerForTest(async () => {
+    called = true;
+    return 'Siap Kak.';
+  });
+
+  await incomingForQueue(chatId, 'handoff-off');
+  const flagged = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
+  assert.equal(flagged.agentHelpReason, 'AGENT_OFF');
+  assert.equal(flagged.status, 'FOLLOW_UP');
+  assert.equal(flagged.assigneeId, null);
+  assert.equal(called, false);
+
+  const { PATCH } = await import('../src/app/api/chats/route.ts');
+  const acknowledgement = await PATCH(new NextRequest('http://localhost/api/chats', {
+    method: 'PATCH', body: JSON.stringify({ chatId, acknowledgeAgentHelp: true }),
+  }));
+  assert.equal(acknowledgement.status, 200);
+  assert.ok((await prisma.chat.findUniqueOrThrow({ where: { id: chatId } })).agentHelpAcknowledgedAt);
+
+  await saveWorkspaceSettings({ agentConfig: { masterSwitch: 'ON_ALWAYS' } as any });
+  const { flushChatBucket } = await import('../src/lib/agent/debouncer.ts');
+  await incomingForQueue(chatId, 'handoff-on');
+  assert.equal(await flushChatBucket(chatId), false);
+  assert.equal(called, false);
+
+  const reply = await messagesPOST(new NextRequest('http://localhost/api/messages', {
+    method: 'POST',
+    body: JSON.stringify({ chatId, text: 'Halo Kak, saya bantu cek.' }),
+  }));
+  assert.equal(reply.status, 200);
+  const handled = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
+  assert.equal(handled.agentMode, 'HUMAN_TAKEOVER');
+  assert.equal(handled.agentHelpReason, null);
+  assert.equal(handled.agentPendingAt, null);
+});
+
+test('a failed AI turn creates a persistent handoff without taking over the chat', async () => {
+  const chatId = '6281200000111@c.us';
+  await setup(chatId);
+  setOrchestratorModelRunnerForTest(async () => { throw new Error('Gemini mock unavailable'); });
+  const { flushChatBucket } = await import('../src/lib/agent/debouncer.ts');
+  await incomingForQueue(chatId, 'handoff-error');
+  await flushChatBucket(chatId);
+  const chat = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
+  assert.equal(chat.agentHelpReason, 'GEMINI_FAILED');
+  assert.equal(chat.status, 'FOLLOW_UP');
+  assert.equal(chat.agentMode, 'AI_ACTIVE');
+  assert.equal(aiRepliesTo(chatId).length, 0);
+});
+
+test('recovery exposes persisted but abandoned inbound work', async () => {
+  const chatId = '6281200000112@c.us';
+  await setup(chatId);
+  await prisma.chat.update({ where: { id: chatId }, data: { agentPendingAt: new Date(Date.now() - 31_000) } });
+  const { recoverStaleAgentHandoffs } = await import('../src/lib/agent/admin-handoff.ts');
+  await recoverStaleAgentHandoffs();
+  const chat = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
+  assert.equal(chat.agentHelpReason, 'RECOVERY_REQUIRED');
+  assert.equal(chat.status, 'FOLLOW_UP');
+});
+
+test('an ambiguous WAHA failure is handed to an operator without resending', async () => {
+  const chatId = '6281200000113@c.us';
+  await setup(chatId);
+  setOrchestratorModelRunnerForTest(async () => 'Siap Kak, kendalanya muncul saat menyimpan produk ya?');
+  const { flushChatBucket } = await import('../src/lib/agent/debouncer.ts');
+  const original = waha.sendText;
+  let attempts = 0;
+  waha.sendText = async () => {
+    attempts++;
+    throw new Error('WAHA dropped the connection after the request');
+  };
+  try {
+    await incomingForQueue(chatId, 'handoff-ambiguous');
+    await flushChatBucket(chatId);
+  } finally {
+    waha.sendText = original;
+  }
+  const chat = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
+  assert.equal(attempts, 1);
+  assert.equal(chat.agentHelpReason, 'SEND_UNKNOWN');
 });

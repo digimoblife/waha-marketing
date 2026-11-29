@@ -4,8 +4,9 @@ import React from 'react';
 import { Search, Plus, Clock, MessageSquare, Bot, UserCheck } from 'lucide-react';
 import { formatDisplayPhone } from '@/lib/phone';
 import Select from '@/components/ui/Select';
+import { agentHelpLabel } from '@/lib/agent/help-labels';
 
-export type QuickFilter = 'all' | 'unread' | 'ai_on' | 'ai_off' | 'waiting_tech' | 'mine' | 'reminder';
+export type QuickFilter = 'all' | 'unread' | 'ai_on' | 'ai_off' | 'waiting_tech' | 'mine' | 'reminder' | 'agent_help';
 
 interface InboxListProps {
   chats: any[];
@@ -93,6 +94,7 @@ export default function InboxList({
   const isAiEnabledMode = (mode?: string) =>
     (mode || 'AI_ACTIVE') === 'AI_ACTIVE' || mode === 'STEP_BY_STEP';
 
+  const helpCount = chats.filter((chat) => chat.agentHelpReason).length;
   const filtered = chats.filter((c) => {
     const q = searchQuery.trim().toLowerCase();
     const name = (c.contact?.name || c.name || c.id || '').toLowerCase();
@@ -106,6 +108,7 @@ export default function InboxList({
     if (statusFilter !== 'ALL' && (c.status || 'OPEN') !== statusFilter) {
       return false;
     }
+    if (quickFilter === 'agent_help' && !c.agentHelpReason) return false;
     if (quickFilter === 'unread' && !(c.unreadCount > 0)) return false;
     if (quickFilter === 'ai_on' && (c.isGroup || !isAiEnabledMode(c.agentMode))) return false;
     if (quickFilter === 'ai_off' && (c.isGroup || isAiEnabledMode(c.agentMode))) return false;
@@ -188,6 +191,7 @@ export default function InboxList({
             [
               { key: 'all', label: 'Semua' },
               { key: 'unread', label: 'Belum Dibaca' },
+              { key: 'agent_help', label: `Perlu bantuan admin (${helpCount})` },
               { key: 'ai_on', label: 'AI: ON' },
               { key: 'ai_off', label: 'AI: OFF' },
               { key: 'waiting_tech', label: 'Eskalasi' },
@@ -198,7 +202,10 @@ export default function InboxList({
             <button
               key={f.key}
               type="button"
-              onClick={() => setQuickFilter(f.key)}
+              onClick={() => {
+                if (f.key === 'agent_help') setStatusFilter('ALL');
+                setQuickFilter(f.key);
+              }}
               className={`px-2 py-1 rounded text-[11px] font-semibold transition cursor-pointer ${
                 quickFilter === f.key
                   ? 'bg-[#0F232E] text-white'
@@ -375,6 +382,12 @@ export default function InboxList({
                     </div>
                   </div>
 
+                  {c.agentHelpReason && (
+                    <p className="mt-1 text-[11px] font-medium text-amber-800">
+                      {agentHelpLabel(c.agentHelpReason)}
+                      {c.agentHelpSince ? ` · ${Math.max(0, Math.floor((Date.now() - new Date(c.agentHelpSince).getTime()) / 60_000))} mnt` : ''}
+                    </p>
+                  )}
                   {/* Last message preview + Reminder & Unread badge */}
                   <div className="flex items-center justify-between gap-2 mt-1">
                     <span

@@ -5,6 +5,9 @@ export interface GuardrailSettings {
   minDelaySec: number;
   maxRecipientsPerCampaign: number;
   circuitBreakerErrors: number;
+  outboundMinGapSec: number;
+  outboundJitterSec: number;
+  outboundMaxPerHour: number;
 }
 
 export interface SlaHoursSettings {
@@ -26,6 +29,12 @@ export interface AgentConfigSettings {
   defaultChatAgentMode: DefaultChatAgentMode;
   agentName: string;
   debounceMs: number;
+  maxConcurrentTurns: number;
+  geminiRpmLimit: number;
+  maxQueueWaitSec: number;
+  holdingMessageAfterSec: number;
+  holdingMessageText: string;
+  turnModelBudgetMs: number;
   maxDailyAiTurnsPerChat: number;
   primaryModel: string;
   fallbackProModel: string;
@@ -49,6 +58,9 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
     minDelaySec: 10,
     maxRecipientsPerCampaign: 150,
     circuitBreakerErrors: 5,
+    outboundMinGapSec: 5,
+    outboundJitterSec: 3,
+    outboundMaxPerHour: 300,
   },
   slaHours: {
     slaMinutes: 15,
@@ -72,6 +84,12 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
     defaultChatAgentMode: 'AI_ACTIVE',
     agentName: 'Rani',
     debounceMs: 5000,
+    maxConcurrentTurns: 3,
+    geminiRpmLimit: 60,
+    maxQueueWaitSec: 300,
+    holdingMessageAfterSec: 45,
+    holdingMessageText: "Siap Kak, pesannya sudah kami terima. Mohon ditunggu sebentar ya, kami cek dulu 🙏",
+    turnModelBudgetMs: 60000,
     maxDailyAiTurnsPerChat: 40,
     primaryModel: 'gemini-3.6-flash',
     fallbackProModel: 'gemini-3.6-flash',
@@ -98,6 +116,33 @@ function normalizeActiveModelId(modelId: unknown, fallback: string): string {
   return DEPRECATED_MODEL_MIGRATIONS[clean] || clean;
 }
 
+function bounded(value: unknown, fallback: number, min: number, max: number): number {
+  const number = typeof value === 'number' || (typeof value === 'string' && value.trim())
+    ? Number(value)
+    : NaN;
+  return Number.isFinite(number) ? Math.max(min, Math.min(max, Math.trunc(number))) : fallback;
+}
+
+function normalizeQueueSettings(raw: Partial<AgentConfigSettings>) {
+  return {
+    maxConcurrentTurns: bounded(raw.maxConcurrentTurns, 3, 1, 20),
+    geminiRpmLimit: bounded(raw.geminiRpmLimit, 60, 5, 2000),
+    maxQueueWaitSec: bounded(raw.maxQueueWaitSec, 300, 60, 1800),
+    holdingMessageAfterSec: bounded(raw.holdingMessageAfterSec, 45, 0, 300),
+    holdingMessageText: String(raw.holdingMessageText ?? '').trim().slice(0, 300)
+      || DEFAULT_SETTINGS.agentConfig.holdingMessageText,
+    turnModelBudgetMs: bounded(raw.turnModelBudgetMs, 60000, 5000, 180000),
+  };
+}
+
+function normalizeOutboundSettings(raw: Partial<GuardrailSettings>) {
+  return {
+    outboundMinGapSec: bounded(raw.outboundMinGapSec, 5, 2, 30),
+    outboundJitterSec: bounded(raw.outboundJitterSec, 3, 0, 10),
+    outboundMaxPerHour: bounded(raw.outboundMaxPerHour, 300, 30, 2000),
+  };
+}
+
 export async function getWorkspaceSettings(): Promise<WorkspaceSettings> {
   try {
     const rows = await prisma.appSetting.findMany();
@@ -114,6 +159,7 @@ export async function getWorkspaceSettings(): Promise<WorkspaceSettings> {
       guardrail: {
         ...DEFAULT_SETTINGS.guardrail,
         ...(map.get('guardrail') || {}),
+        ...normalizeOutboundSettings(map.get('guardrail') || {}),
       },
       slaHours: {
         ...DEFAULT_SETTINGS.slaHours,
@@ -127,6 +173,7 @@ export async function getWorkspaceSettings(): Promise<WorkspaceSettings> {
         return {
           ...DEFAULT_SETTINGS.agentConfig,
           ...stored,
+          ...normalizeQueueSettings(stored),
           primaryModel: normalizeActiveModelId(
             stored.primaryModel,
             DEFAULT_SETTINGS.agentConfig.primaryModel
@@ -151,15 +198,22 @@ export async function getWorkspaceSettings(): Promise<WorkspaceSettings> {
   }
 }
 
-export async function saveWorkspaceSettings(partial: Partial<WorkspaceSettings>) {
+type SettingsPatch = {
+  [Key in keyof WorkspaceSettings]?: WorkspaceSettings[Key] extends unknown[]
+    ? WorkspaceSettings[Key] : Partial<WorkspaceSettings[Key]>;
+};
+
+export async function saveWorkspaceSettings(partial: SettingsPatch) {
   const updates: Array<Promise<any>> = [];
 
   if (partial.guardrail) {
+    const guardrail = { ...(await getWorkspaceSettings()).guardrail, ...partial.guardrail };
     const clean: GuardrailSettings = {
-      maxDailyMessages: Math.max(10, Math.min(10000, Number(partial.guardrail.maxDailyMessages) || 500)),
-      minDelaySec: Math.max(3, Math.min(300, Number(partial.guardrail.minDelaySec) || 10)),
-      maxRecipientsPerCampaign: Math.max(1, Math.min(2000, Number(partial.guardrail.maxRecipientsPerCampaign) || 150)),
-      circuitBreakerErrors: Math.max(1, Math.min(50, Number(partial.guardrail.circuitBreakerErrors) || 5)),
+      ...normalizeOutboundSettings(guardrail),
+      maxDailyMessages: Math.max(10, Math.min(10000, Number(guardrail.maxDailyMessages) || 500)),
+      minDelaySec: Math.max(3, Math.min(300, Number(guardrail.minDelaySec) || 10)),
+      maxRecipientsPerCampaign: Math.max(1, Math.min(2000, Number(guardrail.maxRecipientsPerCampaign) || 150)),
+      circuitBreakerErrors: Math.max(1, Math.min(50, Number(guardrail.circuitBreakerErrors) || 5)),
     };
     updates.push(
       prisma.appSetting.upsert({
@@ -171,13 +225,14 @@ export async function saveWorkspaceSettings(partial: Partial<WorkspaceSettings>)
   }
 
   if (partial.slaHours) {
+    const sla = { ...(await getWorkspaceSettings()).slaHours, ...partial.slaHours };
     const clean: SlaHoursSettings = {
-      slaMinutes: Math.max(1, Math.min(1440, Number(partial.slaHours.slaMinutes) || 15)),
-      assignMode: partial.slaHours.assignMode === 'ROUND_ROBIN' ? 'ROUND_ROBIN' : 'MANUAL',
-      awayEnabled: Boolean(partial.slaHours.awayEnabled),
-      workStart: /^\d{2}:\d{2}$/.test(partial.slaHours.workStart || '') ? partial.slaHours.workStart : '08:00',
-      workEnd: /^\d{2}:\d{2}$/.test(partial.slaHours.workEnd || '') ? partial.slaHours.workEnd : '17:00',
-      awayMessage: String(partial.slaHours.awayMessage || DEFAULT_SETTINGS.slaHours.awayMessage).trim(),
+      slaMinutes: Math.max(1, Math.min(1440, Number(sla.slaMinutes) || 15)),
+      assignMode: sla.assignMode === 'ROUND_ROBIN' ? 'ROUND_ROBIN' : 'MANUAL',
+      awayEnabled: Boolean(sla.awayEnabled),
+      workStart: /^\d{2}:\d{2}$/.test(sla.workStart || '') ? sla.workStart : '08:00',
+      workEnd: /^\d{2}:\d{2}$/.test(sla.workEnd || '') ? sla.workEnd : '17:00',
+      awayMessage: String(sla.awayMessage || DEFAULT_SETTINGS.slaHours.awayMessage).trim(),
     };
     updates.push(
       prisma.appSetting.upsert({
@@ -208,6 +263,7 @@ export async function saveWorkspaceSettings(partial: Partial<WorkspaceSettings>)
     const validModes: LapaqConnectorMode[] = ['STANDALONE', 'SANDBOX_API', 'PRODUCTION_API'];
 
     const cleanAgent: AgentConfigSettings = {
+      ...normalizeQueueSettings(raw),
       masterSwitch: validSwitches.includes(raw.masterSwitch) ? raw.masterSwitch : 'OFF',
       defaultChatAgentMode:
         raw.defaultChatAgentMode === 'HUMAN_TAKEOVER' ? 'HUMAN_TAKEOVER' : 'AI_ACTIVE',
