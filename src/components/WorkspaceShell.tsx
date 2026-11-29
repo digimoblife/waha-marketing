@@ -20,6 +20,7 @@ import {
   X,
   Bot,
   LifeBuoy,
+  BookOpen,
 } from 'lucide-react';
 import { formatDisplayPhone } from '@/lib/phone';
 import { WorkspaceProvider, useWorkspace, type BotSwitchState } from './WorkspaceContext';
@@ -36,6 +37,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/logs': 'Log Aktivitas',
   '/users': 'Manajemen Tim',
   '/settings': 'Pengaturan Sistem',
+  '/panduan': 'Panduan & Dokumentasi',
 };
 
 function ShellInner({
@@ -70,7 +72,7 @@ function ShellInner({
     notify,
   } = useWorkspace();
 
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [botPopoverOpen, setBotPopoverOpen] = useState(false);
@@ -137,6 +139,7 @@ function ShellInner({
     { href: '/merchants', label: 'Database Merchant', icon: Store },
     { href: '/broadcast', label: 'Broadcast', icon: Send },
     { href: '/templates', label: 'Template Pesan', icon: FileText },
+    { href: '/panduan', label: 'Panduan', icon: BookOpen },
   ];
 
   const adminNav = [
@@ -187,7 +190,7 @@ function ShellInner({
         {/* Rail Header */}
         <div
           className={`flex items-center px-2.5 mb-2.5 ${
-            expanded || mobileNavOpen ? 'flex-row justify-between gap-2' : 'flex-col gap-1.5'
+            expanded || mobileNavOpen ? 'flex-row justify-between gap-2' : 'flex-col gap-1'
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -195,7 +198,7 @@ function ShellInner({
               href="/inbox"
               onClick={() => setMobileNavOpen(false)}
               className={`flex items-center justify-center shrink-0 overflow-hidden rounded-lg ${
-                expanded || mobileNavOpen ? 'h-8' : 'w-9 h-9'
+                expanded || mobileNavOpen ? 'h-8' : 'w-8 h-8'
               }`}
               title="LAPAQ Workspace"
             >
@@ -211,7 +214,7 @@ function ShellInner({
                 <img
                   src="/lapaq-logo.png"
                   alt="LAPAQ"
-                  className="w-9 h-9 object-cover object-left rounded-lg block"
+                  className="w-8 h-8 object-cover object-left rounded-lg block"
                 />
               )}
             </Link>
@@ -222,7 +225,7 @@ function ShellInner({
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
             title="Expand / Collapse Sidebar (⌘B)"
-            className="hidden md:flex w-7 h-7 rounded-md items-center justify-center text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E] transition cursor-pointer shrink-0"
+            className="hidden md:flex w-7 h-6 rounded-md items-center justify-center text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E] transition cursor-pointer shrink-0"
           >
             <ChevronRight
               className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
@@ -252,7 +255,7 @@ function ShellInner({
                 onClick={() => setMobileNavOpen(false)}
                 title={!showLabel ? item.label : undefined}
                 className={`relative flex items-center rounded-lg transition border ${
-                  showLabel ? 'h-9 px-2.5 gap-2.5 justify-start' : 'w-10 h-10 mx-auto justify-center'
+                  showLabel ? 'h-9 px-2.5 gap-2.5 justify-start' : 'w-9 h-9 mx-auto justify-center'
                 } ${
                   active
                     ? 'bg-white text-[#00688E] border-[#D1DEE5] shadow-[0_1px_2px_rgba(17,24,39,0.04)] font-semibold'
@@ -292,7 +295,7 @@ function ShellInner({
                     onClick={() => setMobileNavOpen(false)}
                     title={!showLabel ? item.label : undefined}
                     className={`relative flex items-center rounded-lg transition border ${
-                      showLabel ? 'h-9 px-2.5 gap-2.5 justify-start' : 'w-10 h-10 mx-auto justify-center'
+                      showLabel ? 'h-9 px-2.5 gap-2.5 justify-start' : 'w-9 h-9 mx-auto justify-center'
                     } ${
                       active
                         ? 'bg-white text-[#00688E] border-[#D1DEE5] shadow-[0_1px_2px_rgba(17,24,39,0.04)] font-semibold'
@@ -320,7 +323,7 @@ function ShellInner({
             onClick={() => setNotifOpen((prev) => !prev)}
             title={!(expanded || mobileNavOpen) ? 'Pengingat Follow-Up' : undefined}
             className={`relative flex items-center rounded-lg text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E] transition cursor-pointer ${
-              expanded || mobileNavOpen ? 'w-full h-9 px-2.5 gap-2.5 justify-start' : 'w-10 h-10 mx-auto justify-center'
+              expanded || mobileNavOpen ? 'w-full h-9 px-2.5 gap-2.5 justify-start' : 'w-9 h-9 mx-auto justify-center'
             }`}
           >
             <Bell className="w-[18px] h-[18px] shrink-0" strokeWidth={1.85} />
@@ -349,7 +352,7 @@ function ShellInner({
             }}
             title={!(expanded || mobileNavOpen) ? 'Cari Cepat (⌘K)' : undefined}
             className={`flex items-center rounded-lg text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E] transition cursor-pointer ${
-              expanded || mobileNavOpen ? 'w-full h-9 px-2.5 gap-2.5 justify-start' : 'w-10 h-10 mx-auto justify-center'
+              expanded || mobileNavOpen ? 'w-full h-9 px-2.5 gap-2.5 justify-start' : 'w-9 h-9 mx-auto justify-center'
             }`}
           >
             <Search className="w-[18px] h-[18px] shrink-0" strokeWidth={1.85} />
@@ -388,7 +391,7 @@ function ShellInner({
             } ${
               expanded || mobileNavOpen
                 ? 'w-full h-9 px-2.5 gap-2 justify-start'
-                : 'w-10 h-10 mx-auto justify-center'
+                : 'w-9 h-9 mx-auto justify-center'
             }`}
           >
             <Bot className="w-[17px] h-[17px] shrink-0" strokeWidth={1.9} />
@@ -428,7 +431,7 @@ function ShellInner({
                 : `WAHA Engine: ${sessionStatus}`
             }
             className={`flex items-center rounded-lg bg-white border border-[#D1DEE5] hover:border-[#B0C4CF] transition cursor-pointer ${
-              expanded || mobileNavOpen ? 'w-full h-9 px-2.5 gap-2.5 justify-start' : 'w-10 h-10 mx-auto justify-center'
+              expanded || mobileNavOpen ? 'w-full h-9 px-2.5 gap-2.5 justify-start' : 'w-9 h-9 mx-auto justify-center'
             }`}
           >
             <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${statusColor}`} />

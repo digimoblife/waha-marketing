@@ -355,12 +355,7 @@ function InboxWorkspaceInner() {
   return (
     <div className="flex-1 flex min-h-0 h-full w-full overflow-hidden">
       {/* Column 1: Inbox Conversation List (Full width on mobile when no chat open) */}
-      <div className={`${mobileChatOpen ? 'hidden md:flex' : 'flex'} w-full md:w-auto h-full flex-col`}>
-        {availabilityReason && (
-          <div className="border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
-            {agentHelpLabel(availabilityReason)}
-          </div>
-        )}
+      <div className={`${mobileChatOpen ? 'hidden md:flex' : 'flex'} w-full md:w-auto h-full min-h-0 flex-col overflow-hidden`}>
         <InboxList
           chats={chats}
           selectedChatId={selectedChatId}
@@ -383,6 +378,7 @@ function InboxWorkspaceInner() {
           setQuickFilter={setQuickFilter}
           currentUserId={currentUser?.id}
           botSwitch={botSwitch}
+          availabilityNotice={availabilityReason ? agentHelpLabel(availabilityReason) : null}
           isAdmin={currentUser?.role === 'ADMIN'}
           onEnableMasterBot={() => void updateBotSwitch('ON_ALWAYS')}
           onOpenNewChat={() => setIsNewChatOpen(true)}

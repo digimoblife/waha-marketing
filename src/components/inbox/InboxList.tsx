@@ -1,7 +1,7 @@
 'use client';
 
-import React from 'react';
-import { Search, Plus, Clock, MessageSquare, Bot, UserCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { Search, Plus, Clock, MessageSquare, Bot, UserCheck, SlidersHorizontal } from 'lucide-react';
 import { formatDisplayPhone } from '@/lib/phone';
 import Select from '@/components/ui/Select';
 import { agentHelpLabel } from '@/lib/agent/help-labels';
@@ -22,6 +22,7 @@ interface InboxListProps {
   setQuickFilter: (f: QuickFilter) => void;
   currentUserId?: string;
   botSwitch?: 'OFF' | 'ON_ALWAYS' | 'ON_OUTSIDE_HOURS';
+  availabilityNotice?: string | null;
   isAdmin?: boolean;
   onEnableMasterBot?: () => void;
   onOpenNewChat: () => void;
@@ -87,10 +88,13 @@ export default function InboxList({
   setQuickFilter,
   currentUserId,
   botSwitch = 'OFF',
+  availabilityNotice = null,
   isAdmin = false,
   onEnableMasterBot,
   onOpenNewChat,
 }: InboxListProps) {
+  const [filtersOpen, setFiltersOpen] = useState(false);
+
   const isAiEnabledMode = (mode?: string) =>
     (mode || 'AI_ACTIVE') === 'AI_ACTIVE' || mode === 'STEP_BY_STEP';
 
@@ -119,11 +123,26 @@ export default function InboxList({
   });
 
   const nonGroupFilteredIds = filtered.filter((c) => !c.isGroup).map((c) => c.id);
+  const secondaryFilters: Array<{ key: QuickFilter; label: string }> = [
+    { key: 'ai_on', label: 'AI: ON' },
+    { key: 'ai_off', label: 'AI: OFF' },
+    { key: 'waiting_tech', label: 'Eskalasi' },
+    { key: 'mine', label: 'Milik Saya' },
+    { key: 'reminder', label: 'Pengingat' },
+  ];
+  const activeExtraCount =
+    (statusFilter !== 'ALL' ? 1 : 0) +
+    (secondaryFilters.some((f) => f.key === quickFilter) ? 1 : 0);
+
+  const singleBannerText =
+    botSwitch === 'OFF'
+      ? 'Agent AI sedang OFF'
+      : availabilityNotice || null;
 
   return (
-    <div className="w-full md:w-[324px] shrink-0 border-r border-[#D1DEE5] flex flex-col bg-white h-full">
+    <div className="w-full md:w-[324px] shrink-0 border-r border-[#D1DEE5] flex flex-col bg-white flex-1 min-h-0 overflow-hidden">
       {/* Header */}
-      <div className="h-[54px] px-3.5 border-b border-[#D1DEE5] flex items-center justify-between shrink-0">
+      <div className="h-[52px] px-3.5 border-b border-[#D1DEE5] flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2">
           <h2 className="text-[14.5px] font-bold text-[#0F232E] tracking-tight">Inbox</h2>
           <span className="px-1.5 py-0.5 rounded bg-[#E8EFF3] border border-[#D1DEE5] text-[11px] font-semibold text-[#435A68] tabular-nums">
@@ -141,17 +160,18 @@ export default function InboxList({
         </button>
       </div>
 
-      {/* Master Switch OFF Warning Banner */}
-      {botSwitch === 'OFF' && (
-        <div className="px-3 py-2 bg-[#FEF5E4] border-b border-[#F7D488] flex items-center justify-between gap-2 text-[11px] text-[#8F5A05] shrink-0">
-          <span className="font-medium leading-snug">
-            <strong>Saklar Utama AI masih OFF.</strong> Nyalakan agar chat bertanda AI ON dijawab otomatis.
-          </span>
-          {isAdmin && onEnableMasterBot && (
+      {/* Single Compact Agent Status Strip (replaces duplicate banners) */}
+      {singleBannerText && (
+        <div
+          role="status"
+          className="px-3 py-1.5 bg-[#FEF5E4] border-b border-[#F7D488] flex items-center justify-between gap-2 text-[11px] text-[#8F5A05] shrink-0"
+        >
+          <span className="font-semibold truncate">{singleBannerText}</span>
+          {botSwitch === 'OFF' && isAdmin && onEnableMasterBot && (
             <button
               type="button"
               onClick={onEnableMasterBot}
-              className="px-2 py-1 rounded bg-[#00688E] hover:bg-[#005575] text-white font-bold text-[10.5px] shrink-0 cursor-pointer"
+              className="px-2 py-0.5 rounded bg-[#00688E] hover:bg-[#005575] text-white font-bold text-[10.5px] shrink-0 cursor-pointer"
             >
               Nyalakan AI
             </button>
@@ -159,8 +179,8 @@ export default function InboxList({
         </div>
       )}
 
-      {/* Controls: Search + Status Filter + Quick Pills */}
-      <div className="p-2.5 border-b border-[#E8EFF3] space-y-2 shrink-0">
+      {/* Compact Controls: Search + Filter Toggle + 1-Row Primary Tabs */}
+      <div className="px-2.5 py-2 border-b border-[#E8EFF3] space-y-1.5 shrink-0">
         <div className="flex items-center gap-1.5">
           <div className="relative flex-1 min-w-0">
             <Search className="w-3.5 h-3.5 text-[#809AA8] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -173,78 +193,133 @@ export default function InboxList({
             />
           </div>
 
-          <Select
-            value={statusFilter}
-            onChange={(v) => setStatusFilter(v)}
-            title="Filter Status"
-            className="h-8 w-[104px] px-2 border border-[#D1DEE5] rounded-md text-[11.5px] font-medium bg-white text-[#0F232E] focus:outline-none focus:border-[#00688E] shrink-0"
+          <button
+            type="button"
+            onClick={() => setFiltersOpen((prev) => !prev)}
+            aria-expanded={filtersOpen}
+            title="Filter lanjutan & atur AI massal"
+            className={`h-8 px-2.5 rounded-md border text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition shrink-0 cursor-pointer ${
+              filtersOpen || activeExtraCount > 0
+                ? 'bg-[#ECF6FA] border-[#00688E] text-[#00688E]'
+                : 'bg-white border-[#D1DEE5] text-[#435A68] hover:bg-[#F4F8FA]'
+            }`}
           >
-            <option value="ALL">All Status</option>
-            <option value="OPEN">Open</option>
-            <option value="FOLLOW_UP">Follow Up</option>
-            <option value="RESOLVED">Selesai</option>
-          </Select>
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <span>Filter</span>
+            {activeExtraCount > 0 && (
+              <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#00688E] text-white text-[10px] font-bold inline-flex items-center justify-center">
+                {activeExtraCount}
+              </span>
+            )}
+          </button>
         </div>
 
-        <div className="flex items-center gap-1 flex-wrap">
-          {(
-            [
-              { key: 'all', label: 'Semua' },
-              { key: 'unread', label: 'Belum Dibaca' },
-              { key: 'agent_help', label: `Perlu bantuan admin (${helpCount})` },
-              { key: 'ai_on', label: 'AI: ON' },
-              { key: 'ai_off', label: 'AI: OFF' },
-              { key: 'waiting_tech', label: 'Eskalasi' },
-              { key: 'mine', label: 'Milik Saya' },
-              { key: 'reminder', label: 'Pengingat' },
-            ] as const
-          ).map((f) => (
+        {/* Single-row primary quick filters */}
+        <div className="flex items-center gap-1 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setQuickFilter('all')}
+            className={`px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+              quickFilter === 'all'
+                ? 'bg-[#0F232E] text-white'
+                : 'text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E]'
+            }`}
+          >
+            Semua
+          </button>
+          <button
+            type="button"
+            onClick={() => setQuickFilter('unread')}
+            className={`px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+              quickFilter === 'unread'
+                ? 'bg-[#0F232E] text-white'
+                : 'text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E]'
+            }`}
+          >
+            Belum Dibaca
+          </button>
+          {(helpCount > 0 || quickFilter === 'agent_help') && (
             <button
-              key={f.key}
               type="button"
               onClick={() => {
-                if (f.key === 'agent_help') setStatusFilter('ALL');
-                setQuickFilter(f.key);
+                setStatusFilter('ALL');
+                setQuickFilter('agent_help');
               }}
-              className={`px-2 py-1 rounded text-[11px] font-semibold transition cursor-pointer ${
-                quickFilter === f.key
-                  ? 'bg-[#0F232E] text-white'
-                  : 'text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E]'
+              className={`px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                quickFilter === 'agent_help'
+                  ? 'bg-[#8F5A05] text-white'
+                  : 'bg-[#FEF5E4] text-[#8F5A05] hover:bg-[#FDEBC8]'
               }`}
             >
-              {f.label}
+              Bantuan ({helpCount})
             </button>
-          ))}
+          )}
         </div>
 
-        {/* Bulk AI Selector Bar */}
-        {onBulkSetChatAi && nonGroupFilteredIds.length > 0 && (
-          <div className="pt-1.5 border-t border-[#E8EFF3] flex items-center justify-between gap-1.5 text-[11px]">
-            <span className="text-[#5C7685] font-medium truncate">
-              Atur AI ({nonGroupFilteredIds.length} chat):
-            </span>
-            <div className="flex items-center gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => onBulkSetChatAi('AI_ACTIVE', nonGroupFilteredIds)}
-                className="px-2 py-0.5 rounded border border-[#A7E7CB] bg-[#E7F8F1] hover:bg-[#D5F3E6] text-[#0D6945] font-semibold cursor-pointer"
+        {/* On-demand Advanced Filter & Bulk AI Drawer */}
+        {filtersOpen && (
+          <div className="pt-2 border-t border-[#E8EFF3] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-semibold text-[#5C7685]">Status</span>
+              <Select
+                value={statusFilter}
+                onChange={(v) => setStatusFilter(v)}
+                title="Filter Status"
+                className="h-7 w-[140px] px-2 border border-[#D1DEE5] rounded-md text-[11.5px] font-medium bg-white text-[#0F232E] focus:outline-none focus:border-[#00688E]"
               >
-                Semua AI ON
-              </button>
-              <button
-                type="button"
-                onClick={() => onBulkSetChatAi('HUMAN_TAKEOVER', nonGroupFilteredIds)}
-                className="px-2 py-0.5 rounded border border-[#D1DEE5] bg-[#F4F8FA] hover:bg-[#E8EFF3] text-[#435A68] font-semibold cursor-pointer"
-              >
-                Semua AI OFF
-              </button>
+                <option value="ALL">Semua Status</option>
+                <option value="OPEN">Open</option>
+                <option value="FOLLOW_UP">Follow Up</option>
+                <option value="RESOLVED">Selesai</option>
+              </Select>
             </div>
+
+            <div className="flex items-center gap-1 flex-wrap">
+              {secondaryFilters.map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setQuickFilter(quickFilter === f.key ? 'all' : f.key)}
+                  className={`px-2 py-1 rounded text-[11px] font-semibold transition cursor-pointer ${
+                    quickFilter === f.key
+                      ? 'bg-[#0F232E] text-white'
+                      : 'bg-[#F4F8FA] text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E]'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+
+            {onBulkSetChatAi && nonGroupFilteredIds.length > 0 && (
+              <div className="pt-1.5 border-t border-[#E8EFF3] flex items-center justify-between gap-1.5 text-[11px]">
+                <span className="text-[#5C7685] font-medium truncate">
+                  Atur AI ({nonGroupFilteredIds.length}):
+                </span>
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onBulkSetChatAi('AI_ACTIVE', nonGroupFilteredIds)}
+                    className="px-2 py-0.5 rounded border border-[#A7E7CB] bg-[#E7F8F1] hover:bg-[#D5F3E6] text-[#0D6945] font-semibold cursor-pointer"
+                  >
+                    Semua AI ON
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onBulkSetChatAi('HUMAN_TAKEOVER', nonGroupFilteredIds)}
+                    className="px-2 py-0.5 rounded border border-[#D1DEE5] bg-[#F4F8FA] hover:bg-[#E8EFF3] text-[#435A68] font-semibold cursor-pointer"
+                  >
+                    Semua AI OFF
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
 
       {/* Chat List */}
-      <div className="flex-1 overflow-y-auto divide-y divide-[#E8EFF3]">
+      <div className="flex-1 min-h-0 overflow-y-auto divide-y divide-[#E8EFF3] pb-3">
         {filtered.length === 0 ? (
           <div className="p-8 text-center text-xs text-[#809AA8] space-y-2">
             <MessageSquare className="w-7 h-7 mx-auto text-[#B0C4CF]" />

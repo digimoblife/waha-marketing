@@ -176,3 +176,72 @@ input[type="checkbox"] {
     margin-bottom: 4px;
   }
 }
+
+/* Accessible single-row scrolling tablist & shape indicator (modern-web-guidance: tabs) */
+.guide-tablist {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: inline proximity;
+  scrollbar-width: none;
+}
+
+.guide-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.guide-tablist [role="tab"] {
+  position: relative;
+  flex: none;
+  scroll-snap-align: start;
+}
+
+.guide-tablist [role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  border-block-end: 3px solid #00688E;
+}
+
+/* Native <details> accordion with leading chevron & progressive ::details-content animation (modern-web-guidance: accordion) */
+.guide-accordion summary {
+  list-style: none;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  cursor: pointer;
+}
+
+.guide-accordion summary::-webkit-details-marker {
+  display: none;
+}
+
+.guide-accordion summary .guide-chevron {
+  flex-shrink: 0;
+  margin-top: 2px;
+  rotate: -90deg;
+}
+
+.guide-accordion details[open] > summary .guide-chevron {
+  rotate: 0deg;
+}
+
+.guide-accordion details::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.guide-accordion details:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .guide-accordion summary .guide-chevron {
+    transition: rotate 0.2s ease;
+  }
+
+  .guide-accordion details::details-content {
+    transition: block-size 0.25s ease-in-out, content-visibility 0.25s ease-in-out, display 0.25s ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}
