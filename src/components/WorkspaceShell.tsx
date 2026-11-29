@@ -21,6 +21,7 @@ import {
   Bot,
   LifeBuoy,
   BookOpen,
+  PlayCircle,
 } from 'lucide-react';
 import { formatDisplayPhone } from '@/lib/phone';
 import { WorkspaceProvider, useWorkspace, type BotSwitchState } from './WorkspaceContext';
@@ -38,6 +39,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/users': 'Manajemen Tim',
   '/settings': 'Pengaturan Sistem',
   '/panduan': 'Panduan & Dokumentasi',
+  '/tutorial': 'Tutorial Interaktif',
 };
 
 function ShellInner({
@@ -148,9 +150,14 @@ function ShellInner({
     { href: '/settings', label: 'Pengaturan', icon: Settings },
   ];
 
-  const guideNavItem = { href: '/panduan', label: 'Panduan', icon: BookOpen };
+  const helpNav = [
+    { href: '/panduan', label: 'Panduan', icon: BookOpen },
+    { href: '/tutorial', label: 'Tutorial', icon: PlayCircle },
+  ];
 
-  const pageTitle = PAGE_TITLES[pathname] || 'WAHA Marketing';
+  const pageTitle =
+    PAGE_TITLES[pathname] ||
+    (pathname.startsWith('/tutorial/') ? 'Tutorial Interaktif' : 'WAHA Marketing');
   const initials = (currentUser?.name || currentUser?.username || 'WM')
     .split(/\s+/)
     .map((p) => p[0])
@@ -316,17 +323,16 @@ function ShellInner({
           )}
 
           {!isAdmin && <div className="my-2 border-t border-[#D1DEE5]" />}
-          {(() => {
-            const Icon = guideNavItem.icon;
-            const active =
-              pathname === guideNavItem.href || pathname.startsWith(`${guideNavItem.href}/`);
+          {helpNav.map((item) => {
+            const Icon = item.icon;
+            const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
             const showLabel = expanded || mobileNavOpen;
             return (
               <Link
-                key={guideNavItem.href}
-                href={guideNavItem.href}
+                key={item.href}
+                href={item.href}
                 onClick={() => setMobileNavOpen(false)}
-                title={!showLabel ? guideNavItem.label : undefined}
+                title={!showLabel ? item.label : undefined}
                 className={`relative flex items-center rounded-lg transition border ${
                   showLabel ? 'h-9 px-2.5 gap-2.5 justify-start' : 'w-9 h-9 mx-auto justify-center'
                 } ${
@@ -338,12 +344,12 @@ function ShellInner({
                 <Icon className="w-[18px] h-[18px] shrink-0" strokeWidth={1.85} />
                 {showLabel && (
                   <span className={`text-[12.5px] truncate flex-1 ${active ? 'text-[#0F232E]' : ''}`}>
-                    {guideNavItem.label}
+                    {item.label}
                   </span>
                 )}
               </Link>
             );
-          })()}
+          })}
         </nav>
 
         {/* Rail Footer Utilities */}

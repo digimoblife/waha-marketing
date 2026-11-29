@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import { Search, MessageSquare, Store, Send, FileText, LayoutDashboard, Activity, Users, Settings, QrCode, LifeBuoy, Bot, BookOpen } from 'lucide-react';
+import { Search, MessageSquare, Store, Send, FileText, LayoutDashboard, Activity, Users, Settings, QrCode, LifeBuoy, Bot, BookOpen, PlayCircle } from 'lucide-react';
 import { useWorkspace } from './WorkspaceContext';
 
 interface CommandPaletteProps {
@@ -47,6 +47,7 @@ export default function CommandPalette({ isOpen, onClose }: CommandPaletteProps)
     { label: 'Buka Broadcast & Campaign', hint: 'Marketing', icon: Send, run: () => router.push('/broadcast') },
     { label: 'Buka Template Pesan', hint: 'Marketing', icon: FileText, run: () => router.push('/templates') },
     { label: 'Buka Panduan & Dokumentasi', hint: 'Bantuan', icon: BookOpen, run: () => router.push('/panduan') },
+    { label: 'Buka Tutorial Interaktif', hint: 'Demo UI', icon: PlayCircle, run: () => router.push('/tutorial') },
     ...(isAdmin
       ? [
           { label: 'Buka Pengaturan Agentic CS & Pengetahuan', hint: 'AI Studio', icon: Bot, run: () => router.push('/settings?tab=agent') },
