@@ -19,6 +19,14 @@ import {
 import { buildDynamicTurnContext, buildStaticSystemInstruction } from './persona-prompt';
 import { AGENT_TOOL_DECLARATIONS, executeAgentToolCall, type ToolExecutionContext } from './tools';
 import type { FlushedChatTurn } from './debouncer';
+import {
+  measureAgentDelivery,
+  measureAgentTurn,
+  measureGeminiCall,
+  outsideTurnMetrics,
+  recordModelFallback,
+  recordTurnError,
+} from './turn-metrics';
 
 export const SUPPORTED_GEMINI_MODELS = {
   primary: [
@@ -91,13 +99,15 @@ async function getOrCreatePersonaCache(
   }
 
   try {
-    const created = await ai.caches.create({
-      model,
-      config: {
-        systemInstruction: staticInstruction,
-        ttl: '3600s',
-      },
-    });
+    const created = await measureGeminiCall(model, 'cache', () =>
+      ai.caches.create({
+        model,
+        config: {
+          systemInstruction: staticInstruction,
+          ttl: '3600s',
+        },
+      })
+    );
     if (created?.name) {
       activePromptCache = {
         cacheKey,
@@ -232,23 +242,25 @@ async function runSingleModelWithTools(
   const thinkingConfig = buildModelThinkingConfig(candidateModel, req.thinkingLevel);
 
   for (let round = 0; round <= maxToolRounds; round++) {
-    const res = await withHardTimeout(
-      (signal) =>
-        ai.models.generateContent({
-          model: candidateModel,
-          contents: workingContents,
-          config: {
-            ...(allowCachedContent && req.cachedContentName
-              ? { cachedContent: req.cachedContentName }
-              : { systemInstruction: req.systemInstruction }),
-            tools: [{ functionDeclarations: AGENT_TOOL_DECLARATIONS }],
-            ...(thinkingConfig ? { thinkingConfig } : {}),
-            maxOutputTokens: 1500,
-            abortSignal: signal,
-          },
-        }),
-      MODEL_CALL_TIMEOUT_MS,
-      `${candidateModel} (round ${round})`
+    const res = await measureGeminiCall(candidateModel, 'generate', () =>
+      withHardTimeout(
+        (signal) =>
+          ai.models.generateContent({
+            model: candidateModel,
+            contents: workingContents,
+            config: {
+              ...(allowCachedContent && req.cachedContentName
+                ? { cachedContent: req.cachedContentName }
+                : { systemInstruction: req.systemInstruction }),
+              tools: [{ functionDeclarations: AGENT_TOOL_DECLARATIONS }],
+              ...(thinkingConfig ? { thinkingConfig } : {}),
+              maxOutputTokens: 1500,
+              abortSignal: signal,
+            },
+          }),
+        MODEL_CALL_TIMEOUT_MS,
+        `${candidateModel} (round ${round})`
+      )
     );
 
     const candidateContent = res.candidates?.[0]?.content;
@@ -304,6 +316,7 @@ async function runGeminiWithTools(req: ModelTurnRequest): Promise<string> {
 
   for (let idx = 0; idx < fallbackChain.length; idx++) {
     const candidateModel = fallbackChain[idx];
+    if (idx > 0) recordModelFallback();
     const allowCachedContent = idx === 0 && candidateModel === req.model;
     try {
       const reply = await runSingleModelWithTools(
@@ -375,14 +388,20 @@ type AgentDeliveryResult =
   | { status: 'skipped'; reason: string }
   | { status: 'failed'; error: string };
 
-async function deliverAndRecordAgentMessage(params: {
+interface AgentDeliveryParams {
   chatId: string;
   contactId: string | null;
   replyText: string;
   replyToMsgId?: string;
   /** Autonomous replies re-check the bot gate right before sending. Admin-triggered sends do not. */
   respectBotGate?: boolean;
-}): Promise<AgentDeliveryResult> {
+}
+
+function deliverAndRecordAgentMessage(params: AgentDeliveryParams) {
+  return measureAgentDelivery(() => deliverAgentMessage(params));
+}
+
+async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDeliveryResult> {
   // Only quote replyToMsgId when its embedded JID matches params.chatId (avoids Baileys @lid vs @c.us quote mismatch)
   const safeReplyTo =
     params.replyToMsgId &&
@@ -605,7 +624,11 @@ const CONSENT_AFFIRMATIVE_REGEX =
 /**
  * Main Orchestrator Entry Point: Executes a single debounced turn for a WhatsApp chat.
  */
-export async function processFlushedAgentTurn(turn: FlushedChatTurn): Promise<void> {
+export function processFlushedAgentTurn(turn: FlushedChatTurn): Promise<void> {
+  return measureAgentTurn(turn, () => runAgentTurn(turn));
+}
+
+async function runAgentTurn(turn: FlushedChatTurn): Promise<void> {
   const settings = await getWorkspaceSettings();
   const { agentConfig } = settings;
   const agentName = agentConfig.agentName || 'Rani';
@@ -875,7 +898,10 @@ export async function processFlushedAgentTurn(turn: FlushedChatTurn): Promise<vo
       { chatId: chat.id, model: targetModel },
       err?.message
     );
-    if (!safety.isRefundOrCancellation) return;
+    if (!safety.isRefundOrCancellation) {
+      recordTurnError();
+      return;
+    }
     // The ticket is already recorded; tell the merchant without promising anything.
     rawReply = `Baik kak, permintaan Kakak sudah ${agentName} teruskan ke tim Admin Lapaq untuk ditinjau. Kami belum bisa memastikan hasilnya sekarang, nanti tim kami kabari Kakak lewat chat ini ya.`;
   }
@@ -918,10 +944,12 @@ export async function processFlushedAgentTurn(turn: FlushedChatTurn): Promise<vo
     }
 
     // Trigger lightweight background MerchantMemory update periodically
-    if (chat.contactId && orderedMessages.length >= 4 && orderedMessages.length % 4 === 0) {
-      void summarizeMerchantMemoryAsync(chat.contactId, chat.id, agentConfig);
+    const contactId = chat.contactId;
+    if (contactId && orderedMessages.length >= 4 && orderedMessages.length % 4 === 0) {
+      void outsideTurnMetrics(() => summarizeMerchantMemoryAsync(contactId, chat.id, agentConfig));
     }
   } catch (err: any) {
+    recordTurnError();
     console.error(`[AgentOrchestrator] Failed delivering turn for ${chat.id}:`, err);
     await createLog(
       'ERROR',

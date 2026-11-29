@@ -14,7 +14,8 @@
     "db:migrate-sqlite": "node scripts/migrate-sqlite-to-pg.mjs",
     "kb:extract-lapaq": "node scripts/extract-lapaq-bundle.mjs",
     "db:studio": "prisma studio",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "agent:load": "node --import ./tests/register-loader.mjs scripts/load-agent-turns.mjs"
   },
   "dependencies": {
     "@google/genai": "^3.6.1",

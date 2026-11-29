@@ -5,6 +5,7 @@ export interface DebouncedInboundItem {
   mediaUrl: string | null;
   quotedBody: string | null;
   timestamp: Date;
+  receivedAtMs?: number;
 }
 
 interface PendingChatBucket {
@@ -76,10 +77,11 @@ export function enqueueDebouncedMessage(params: {
 }) {
   const buckets = getBuckets();
   const existing = buckets.get(params.chatId);
+  const item = { ...params.item, receivedAtMs: params.item.receivedAtMs ?? Date.now() };
 
   if (existing) {
     clearTimeout(existing.timer);
-    existing.items.push(params.item);
+    existing.items.push(item);
     existing.handler = params.onFlush;
     existing.timer = setTimeout(() => {
       void flushChatBucket(params.chatId);
@@ -90,7 +92,7 @@ export function enqueueDebouncedMessage(params: {
   const bucket: PendingChatBucket = {
     chatId: params.chatId,
     senderPhone: params.senderPhone,
-    items: [params.item],
+    items: [item],
     handler: params.onFlush,
     timer: setTimeout(() => {
       void flushChatBucket(params.chatId);

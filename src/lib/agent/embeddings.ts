@@ -1,6 +1,7 @@
 import { GoogleGenAI } from '@google/genai';
 import { getWorkspaceSettings } from '@/lib/settings';
 import { getEffectiveGeminiApiKey } from './secrets';
+import { measureGeminiCall } from './turn-metrics';
 
 export const VECTOR_DIMENSIONS = 768;
 
@@ -41,13 +42,15 @@ export async function embedText768(
   const settings = await getWorkspaceSettings();
   const model = settings.agentConfig.embeddingModel || 'gemini-embedding-2';
 
-  const res = await ai.models.embedContent({
-    model,
-    contents: trimmed,
-    config: {
-      outputDimensionality: VECTOR_DIMENSIONS,
-    },
-  });
+  const res = await measureGeminiCall(model, 'embedding', () =>
+    ai.models.embedContent({
+      model,
+      contents: trimmed,
+      config: {
+        outputDimensionality: VECTOR_DIMENSIONS,
+      },
+    })
+  );
 
   const values = res.embeddings?.[0]?.values;
   if (!Array.isArray(values) || values.length !== VECTOR_DIMENSIONS) {
