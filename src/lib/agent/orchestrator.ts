@@ -393,10 +393,9 @@ function describeWahaFailure(res: any): string {
 async function isAgentStillAllowedToReply(chatId: string): Promise<{ allowed: boolean; reason: string }> {
   const [settings, chat] = await Promise.all([
     getWorkspaceSettings(),
-    prisma.chat.findUnique({ where: { id: chatId }, select: { agentMode: true, agentHelpReason: true } }),
+    prisma.chat.findUnique({ where: { id: chatId }, select: { agentMode: true } }),
   ]);
   if (!chat) return { allowed: false, reason: 'chat_not_found' };
-  if (chat.agentHelpReason) return { allowed: false, reason: 'admin_handoff' };
   const gate = evaluateBotGate({ fromMe: false, chatId, agentMode: chat.agentMode, settings });
   return { allowed: gate.shouldProcess, reason: gate.reason };
 }
@@ -775,7 +774,7 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<TurnResult> {
     },
   });
 
-  if (!chat || chat.agentHelpReason || turnControl.getStore()?.signal.aborted) {
+  if (!chat || turnControl.getStore()?.signal.aborted) {
     return { status: 'CANCELLED', reason: 'CHAT_UNAVAILABLE' };
   }
   const outbound = getOutboundStats();

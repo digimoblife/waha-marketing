@@ -29,14 +29,18 @@ export async function storeInboundTurn(tx: Uow, input: {
   await lockChat(tx, chatId);
   const chat = await tx.chat.findUniqueOrThrow({
     where: { id: chatId },
-    select: { agentMode: true, agentHelpReason: true, isGroup: true },
+    select: { agentMode: true, isGroup: true },
   });
   if (chat.isGroup || chatId === 'status@broadcast' || chat.agentMode === 'HUMAN_TAKEOVER') return;
+  // While the agent is OFF or outside its schedule, operators handle the inbox as usual:
+  // the message is not agent work, so it is neither queued nor marked as pending for handoff.
+  if (!evaluateBotGate({ fromMe: false, chatId, agentMode: chat.agentMode, settings }).shouldProcess) return;
+  // An earlier handoff notice (agentHelpReason) is informational only. It must not keep the
+  // agent from answering newer messages; operators silence the agent with HUMAN_TAKEOVER.
   await tx.chat.updateMany({
     where: { id: chatId, OR: [{ agentPendingAt: null }, { agentPendingAt: { lt: receivedAt } }] },
     data: { agentPendingAt: receivedAt },
   });
-  if (chat.agentHelpReason || !evaluateBotGate({ fromMe: false, chatId, agentMode: chat.agentMode, settings }).shouldProcess) return;
   const config = settings.agentConfig;
   const now = new Date();
   const wait = config.maxQueueWaitSec * 1000;
@@ -151,14 +155,16 @@ export async function beginSend(jobId: string, kind: DeliveryKind, lease?: Lease
     if (!initial) return null;
     await lockChat(tx, initial.chatId);
     const job = await tx.agentTurnJob.findUnique({ where: { id: jobId }, include: { chat: {
-      select: { agentMode: true, agentHelpReason: true },
+      select: { agentMode: true },
     } } });
     const now = new Date();
     if (!job || job.chat.agentMode === 'HUMAN_TAKEOVER') return null;
     if (kind !== 'AWAY') {
+      // A handoff cancels the turns it covers (status no longer matches below), so the
+      // chat's help notice itself does not need to block sends for newer turns.
       const settings = await getWorkspaceSettings(tx);
       const gate = evaluateBotGate({ fromMe: false, chatId: job.chatId, agentMode: job.chat.agentMode, settings });
-      if (job.deadlineAt <= now || job.chat.agentHelpReason || !gate.shouldProcess) return null;
+      if (job.deadlineAt <= now || !gate.shouldProcess) return null;
     }
     if (kind === 'AI_REPLY' && (!lease || lease.leaseToken !== job.leaseToken
       || !job.lockedUntil || job.lockedUntil <= now || job.status !== 'DELIVERING')) return null;
@@ -203,11 +209,15 @@ export async function reserveTurnQuota(job: LeasedJob, maxDailyTurns: number) {
   });
 }
 
-export async function invalidateChatTurns(chatId: string) {
+/**
+ * Cancels the chat's unfinished turns. With `upTo`, only turns that started at or before
+ * that inbound time are cancelled, so a handoff for an older message leaves newer work alone.
+ */
+export async function invalidateChatTurns(chatId: string, upTo?: Date) {
   await prisma.$transaction(async (tx) => {
     await lockChat(tx, chatId);
     await tx.agentTurnJob.updateMany({
-      where: { chatId, status: { in: nonterminal } },
+      where: { chatId, status: { in: nonterminal }, ...(upTo ? { firstMessageAt: { lte: upTo } } : {}) },
       data: { status: 'CANCELLED', openKey: null, finishedAt: new Date(), ...unlock },
     });
   });

@@ -29,7 +29,7 @@ export async function flagAgentHelp(chatId: string, reason: string, inboundAt: D
     },
   });
   if (result.count) {
-    await invalidateChatTurns(chatId);
+    await invalidateChatTurns(chatId, inboundAt);
     if (!chat.agentHelpSince) {
       await createLog('AGENT', 'WARNING', 'Chat perlu bantuan admin', { chatId, reason });
     }

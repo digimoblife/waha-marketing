@@ -12,7 +12,6 @@ import {
 } from '@/lib/waha-media';
 import { getWorkspaceSettings, isOutsideWorkingHours } from '@/lib/settings';
 import { evaluateBotGate } from '@/lib/agent/security-guard';
-import { gateFailure } from '@/lib/agent/orchestrator';
 import { lockChat, storeInboundTurn } from '@/lib/agent/turn-store';
 import { wakeTurnWorker } from '@/lib/agent/turn-worker';
 import { sendAwayMessage } from '@/lib/agent/away-message';
@@ -500,12 +499,12 @@ export async function POST(req: NextRequest) {
             settings,
           });
 
+          // Only messages the agent accepted can need a handoff. While the agent is OFF or
+          // outside its schedule, operators work the inbox normally and nothing is flagged.
           const outbound = getOutboundStats();
-          const handoff = gateFailure(botGate.reason, updatedChat.agentMode);
-          const blocked = updatedChat.agentHelpReason || (outbound.circuitUntil ? 'OUTBOUND_CIRCUIT'
-            : outbound.automaticLastHour >= settings.guardrail.outboundMaxPerHour ? 'OUTBOUND_LIMIT' : null);
-          const needsHandoff = (botGate.shouldProcess ? blocked : null)
-            || (handoff.status === 'ESCALATED' ? handoff.reason : null);
+          const blocked = outbound.circuitUntil ? 'OUTBOUND_CIRCUIT'
+            : outbound.automaticLastHour >= settings.guardrail.outboundMaxPerHour ? 'OUTBOUND_LIMIT' : null;
+          const needsHandoff = botGate.shouldProcess ? blocked : null;
           if (needsHandoff) await flagAgentHelp(chatId, needsHandoff, receivedAt);
 
           if ((!botGate.shouldProcess || needsHandoff) && settings.slaHours.awayEnabled

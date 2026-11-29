@@ -228,7 +228,7 @@ async function incomingForQueue(chatId: string, suffix: string) {
   assert.equal(response.status, 200);
 }
 
-test('an OFF agent surfaces an unassigned chat until a human successfully replies', async () => {
+test('an OFF agent leaves the inbox to operators without flagging every chat', async () => {
   const chatId = '6281200000110@c.us';
   await setup(chatId, 'OFF');
   let called = false;
@@ -238,37 +238,28 @@ test('an OFF agent surfaces an unassigned chat until a human successfully replie
   });
 
   await incomingForQueue(chatId, 'handoff-off');
-  const flagged = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
-  assert.equal(flagged.agentHelpReason, 'AGENT_OFF');
-  assert.equal(flagged.status, 'FOLLOW_UP');
-  assert.equal(flagged.assigneeId, null);
+  const idle = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
+  assert.equal(idle.agentHelpReason, null);
+  assert.equal(idle.agentPendingAt, null);
+  assert.equal(idle.status, 'OPEN');
+  assert.equal(await prisma.agentTurnJob.count({ where: { chatId } }), 0);
   assert.equal(called, false);
 
-  const { PATCH } = await import('../src/app/api/chats/route.ts');
-  const acknowledgement = await PATCH(new NextRequest('http://localhost/api/chats', {
-    method: 'PATCH', body: JSON.stringify({ chatId, acknowledgeAgentHelp: true }),
-  }));
-  assert.equal(acknowledgement.status, 200);
-  assert.ok((await prisma.chat.findUniqueOrThrow({ where: { id: chatId } })).agentHelpAcknowledgedAt);
+  // Nothing is pending, so recovery must not flag the message later either.
+  const { recoverStaleAgentHandoffs } = await import('../src/lib/agent/admin-handoff.ts');
+  await recoverStaleAgentHandoffs();
+  assert.equal((await prisma.chat.findUniqueOrThrow({ where: { id: chatId } })).agentHelpReason, null);
 
+  // Once the agent is switched on, the next message is answered normally.
   await saveWorkspaceSettings({ agentConfig: { masterSwitch: 'ON_ALWAYS' } as any });
   const { flushStoredChatForTest: flushChatBucket } = await import('../src/lib/agent/turn-worker.ts');
   await incomingForQueue(chatId, 'handoff-on');
-  assert.equal(await flushChatBucket(chatId), false);
-  assert.equal(called, false);
-
-  const reply = await messagesPOST(new NextRequest('http://localhost/api/messages', {
-    method: 'POST',
-    body: JSON.stringify({ chatId, text: 'Halo Kak, saya bantu cek.' }),
-  }));
-  assert.equal(reply.status, 200);
-  const handled = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
-  assert.equal(handled.agentMode, 'HUMAN_TAKEOVER');
-  assert.equal(handled.agentHelpReason, null);
-  assert.equal(handled.agentPendingAt, null);
+  assert.equal(await flushChatBucket(chatId), true);
+  assert.equal(called, true);
+  assert.equal(aiRepliesTo(chatId).length, 1);
 });
 
-test('a failed AI turn creates a persistent handoff without taking over the chat', async () => {
+test('a failed AI turn creates a handoff notice that does not silence the agent', async () => {
   const chatId = '6281200000111@c.us';
   await setup(chatId);
   setOrchestratorModelRunnerForTest(async () => { throw new Error('Gemini mock unavailable'); });
@@ -280,6 +271,29 @@ test('a failed AI turn creates a persistent handoff without taking over the chat
   assert.equal(chat.status, 'FOLLOW_UP');
   assert.equal(chat.agentMode, 'AI_ACTIVE');
   assert.equal(aiRepliesTo(chatId).length, 0);
+
+  // The next message is still answered; the notice stays for the operator to review.
+  setOrchestratorModelRunnerForTest(async () => 'Siap Kak, saya bantu cek langkah simpan produknya ya.');
+  await incomingForQueue(chatId, 'handoff-after-error');
+  assert.equal(await flushChatBucket(chatId), true);
+  assert.equal(aiRepliesTo(chatId).length, 1);
+  const after = await prisma.chat.findUniqueOrThrow({ where: { id: chatId } });
+  assert.equal(after.agentHelpReason, 'GEMINI_FAILED');
+  assert.equal(after.agentMode, 'AI_ACTIVE');
+});
+
+test('a handoff for an older message leaves newer queued work intact', async () => {
+  const chatId = '6281200000114@c.us';
+  await setup(chatId);
+  await incomingForQueue(chatId, 'handoff-newer');
+  const job = await prisma.agentTurnJob.findFirstOrThrow({ where: { chatId } });
+  const { flagAgentHelp } = await import('../src/lib/agent/admin-handoff.ts');
+  await flagAgentHelp(chatId, 'QUEUE_TIMEOUT', new Date(job.firstMessageAt.getTime() - 1000));
+  const kept = await prisma.agentTurnJob.findUniqueOrThrow({ where: { id: job.id } });
+  assert.notEqual(kept.status, 'CANCELLED');
+  await flagAgentHelp(chatId, 'QUEUE_TIMEOUT', job.lastMessageAt);
+  const covered = await prisma.agentTurnJob.findUniqueOrThrow({ where: { id: job.id } });
+  assert.equal(covered.status, 'CANCELLED');
 });
 
 test('recovery exposes persisted but abandoned inbound work', async () => {
