@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import type { AgentTurnJob } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { createLog } from '@/lib/logger';
+import { observeQueue } from './queue-observation';
 import { getWorkspaceSettings, type WorkspaceSettings } from '@/lib/settings';
 import { buildFlushedPayload } from './turn-payload';
 import { processFlushedAgentTurn, sendAgentHoldingMessage } from './orchestrator';
@@ -55,6 +57,12 @@ export async function runWorkerCycle() {
       await recoverStaleAgentHandoffs();
       await cleanFinishedTurns();
       state.lastMaintenance = Date.now();
+    }
+    try {
+      const pending = await prisma.agentTurnJob.count({ where: { status: { in: ['COLLECTING', 'QUEUED'] } } });
+      await observeQueue(pending, settings.agentConfig.maxConcurrentTurns);
+    } catch {
+      // Telemetry must not stop the worker.
     }
     if (settings.agentConfig.masterSwitch === 'OFF') {
       await handoffStoredTurns('AGENT_OFF');
@@ -184,6 +192,7 @@ async function settle(job: LeasedJob, result: TurnResult) {
 async function signalEscalation(job: AgentTurnJob) {
   if (!job.lastError) return;
   await flagAgentHelp(job.chatId, job.lastError, job.lastMessageAt);
+  await createLog('AGENT', 'WARNING', 'Giliran Agent dialihkan ke admin', { chatId: job.chatId, jobId: job.id });
   if (!['SEND_UNKNOWN', 'WAHA_FAILED', 'OUTBOUND_CIRCUIT', 'OUTBOUND_LIMIT'].includes(job.lastError)) {
     const settings = await getWorkspaceSettings();
     if (settings.slaHours.awayEnabled) {

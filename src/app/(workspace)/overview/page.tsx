@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { RefreshCw, Loader2 } from 'lucide-react';
+import AgentCapacityPanel from '@/components/AgentCapacityPanel';
 import { useWorkspace } from '@/components/WorkspaceContext';
 
 export default function AdminOverviewPage() {
@@ -99,6 +100,7 @@ export default function AdminOverviewPage() {
       </header>
 
       <div className="p-4 md:p-7 max-w-[1280px] w-full mx-auto space-y-5">
+        <AgentCapacityPanel />
         {loading && !data ? (
           <div className="py-16 text-center text-xs text-[#809AA8]">
             <Loader2 className="w-4 h-4 animate-spin inline mr-2" />

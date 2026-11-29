@@ -47,10 +47,11 @@ const shared = globalThis as typeof globalThis & {
     automatic: number[];
     fails: number;
     blockedUntil: number;
+    warnedAt80?: boolean;
     timer?: ReturnType<typeof setTimeout>;
   };
 };
-const state = shared.outboundPacer ??= {
+const state: NonNullable<typeof shared.outboundPacer> = shared.outboundPacer ??= {
   requests: [],
   seeded: false,
   running: false,
@@ -145,6 +146,7 @@ async function drain() {
     const { guardrail } = await getWorkspaceSettings();
     const now = Date.now();
     prune(now);
+    if (state.automatic.length < Math.ceil(guardrail.outboundMaxPerHour * 0.8)) state.warnedAt80 = false;
     const blocked = state.blockedUntil > now ? 'OUTBOUND_CIRCUIT'
       : state.automatic.length >= guardrail.outboundMaxPerHour ? 'OUTBOUND_LIMIT' : null;
     if (blocked) {
@@ -171,7 +173,7 @@ async function drain() {
       });
       if (!(result as PacedResponse | null)?.skipped) {
         state.lastAt = Date.now();
-        state.automatic.push(state.lastAt);
+        recordAutomaticAttempt(guardrail.outboundMaxPerHour);
         if (outboundRejected(result)) await recordFailure(guardrail.circuitBreakerErrors);
         else state.fails = 0;
       }
@@ -179,7 +181,7 @@ async function drain() {
     } catch (error) {
       if (!(error instanceof OutboundBlocked && error.reason === 'CANCELLED')) {
         state.lastAt = Date.now();
-        state.automatic.push(state.lastAt);
+        recordAutomaticAttempt(guardrail.outboundMaxPerHour);
         await recordFailure(guardrail.circuitBreakerErrors);
       }
       request.reject(error instanceof OutboundBlocked ? error : new OutboundBlocked('SEND_UNKNOWN'));
@@ -194,6 +196,15 @@ async function drain() {
       void drain();
     }
   }
+}
+
+function recordAutomaticAttempt(limit: number) {
+  state.automatic.push(state.lastAt);
+  if (state.warnedAt80 || state.automatic.length < Math.ceil(limit * 0.8)) return;
+  state.warnedAt80 = true;
+  void createLog('AGENT', 'WARNING', 'Pengiriman otomatis mencapai 80% batas per jam', {
+    attempts: state.automatic.length, limit,
+  });
 }
 
 async function recordFailure(threshold: number) {

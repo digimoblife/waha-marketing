@@ -1,5 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { getWorkspaceSettings, isOutsideWorkingHours } from '@/lib/settings';
+import { createLog } from '@/lib/logger';
 import { turnControl } from './turn-control';
 
 export class GeminiAdmissionError extends Error {
@@ -57,7 +58,12 @@ export async function withGeminiAdmission<T>(call: (signal: AbortSignal) => Prom
     if (isGeminiRateLimit(error)) {
       if (control) control.sawRateLimit = true;
       const delay = Math.min(30_000, 10_000 * 2 ** Math.min(state.strikes++, 2) + Math.random() * 2000);
-      state.cooldownUntil = Math.max(state.cooldownUntil, Date.now() + delay);
+      const now = Date.now();
+      const starting = state.cooldownUntil <= now;
+      state.cooldownUntil = Math.max(state.cooldownUntil, now + delay);
+      if (starting) {
+        void createLog('AGENT', 'WARNING', 'Panggilan Gemini dijeda sementara', { cooldownMs: Math.round(delay) });
+      }
     }
     throw error;
   }

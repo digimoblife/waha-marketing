@@ -91,6 +91,14 @@ test('concurrent webhook calls coalesce in one open job and claimers cannot doub
   assert.equal(claims.filter(Boolean).length, 1);
 });
 
+test('claim readiness uses a single clock when the application clock is behind PostgreSQL', async (t) => {
+  await inbound(8, 'clock');
+  await promoteReady(chatId(8), true);
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() - 1000 });
+  const job = await claimTurn('worker-clock', 150_000, chatId(8));
+  assert.ok(job);
+});
+
 test('lease recovery keeps the first job ahead of newer work, including after startup', async () => {
   await inbound(3, 'first');
   const first = await claim(3);
@@ -178,4 +186,75 @@ test('recovered work is processed from the database without duplicating the dail
   assert.equal((await prisma.chat.findUniqueOrThrow({ where: { id: chatId(6) } })).aiTurnCountToday, 1);
   assert.equal((await prisma.agentTurnJob.findUniqueOrThrow({ where: { id: job.id } })).status, 'DONE');
   await prisma.$disconnect();
+});
+
+test('capacity reports durable queue and delivery signals without message bodies', async () => {
+  const { getAgentCapacity } = await import('../src/lib/agent/capacity.ts');
+  const { observeQueue, startOfWibDay } = await import('../src/lib/agent/queue-observation.ts');
+  const { BACKGROUND_RATE_LIMIT_LOG } = await import('../src/lib/agent/turn-metrics.ts');
+  const now = new Date();
+  const today = startOfWibDay(now);
+  const metric = (waitMs: number, thinkMs: number, rateLimitCount: number) => JSON.stringify({
+    event: 'agent_turn_metrics', waitMs, thinkMs, rateLimitCount, fallbackCount: rateLimitCount,
+    prompt: 'private sentinel',
+  });
+  await prisma.log.createMany({
+    data: [
+      { type: 'AGENT', status: 'SUCCESS', message: 'Metrik giliran Agent CS', details: metric(1000, 2000, 1), createdAt: now },
+      { type: 'AGENT', status: 'SUCCESS', message: 'Metrik giliran Agent CS', details: metric(5000, 4000, 0), createdAt: now },
+      { type: 'AGENT', status: 'SUCCESS', message: 'Metrik giliran Agent CS', details: '{invalid', createdAt: now },
+      { type: 'AGENT', status: 'WARNING', message: BACKGROUND_RATE_LIMIT_LOG, createdAt: now },
+    ],
+  });
+  const id = chatId(7);
+  await prisma.chat.create({ data: { id, name: 'Toko Uji' } });
+  await prisma.message.createMany({
+    data: [
+      { id: 'observe-cs', chatId: id, fromMe: true, outboundKind: 'AI_REPLY', ackStatus: 1 },
+      { id: 'observe-broadcast', chatId: id, fromMe: true, outboundKind: 'BROADCAST', ackStatus: 1 },
+      { id: 'observe-manual', chatId: id, fromMe: true, ackStatus: 1 },
+    ],
+  });
+  await observeQueue(50, 3);
+  await observeQueue(49, 3);
+  await observeQueue(50, 3);
+
+  const data = await getAgentCapacity();
+  assert.equal(data.queue.peakToday, 50);
+  assert.ok(data.queue.pending > 0);
+  assert.ok(data.attention.escalated > 0);
+  assert.ok(data.attention.jobs.some((job) => job.reason === 'SEND_UNKNOWN' && job.needsHelp));
+  assert.ok(data.timings.wait.samples >= 2);
+  assert.ok(data.timings.wait.p95! >= 5000);
+  assert.equal(data.gemini.rateLimits, 2);
+  assert.equal(data.gemini.fallbacks, 1);
+  assert.ok(data.outbound.csSent >= 1);
+  assert.equal(data.outbound.broadcastSent, 1);
+  assert.ok(data.outbound.automaticLastHour >= data.outbound.broadcastSent + data.outbound.csSent);
+  assert.equal(JSON.stringify(data).includes('private sentinel'), false);
+  assert.equal(await prisma.log.count({
+    where: { message: 'Antrean Agent melewati ambang kapasitas', createdAt: { gte: today } },
+  }), 1);
+  await prisma.$disconnect();
+});
+
+test('timing percentiles use today in WIB while Gemini events use the rolling input window', async () => {
+  const { summarizeTurnLogs } = await import('../src/lib/agent/capacity.ts');
+  const { startOfWibDay } = await import('../src/lib/agent/queue-observation.ts');
+  const start = startOfWibDay(new Date('2026-11-28T18:00:00.000Z'));
+  assert.equal(start.toISOString(), '2026-11-28T17:00:00.000Z');
+  const row = (offset: number, waitMs: number | null, thinkMs: number, rateLimitCount: number, fallbackCount: number) => ({
+    createdAt: new Date(start.getTime() + offset),
+    details: JSON.stringify({ event: 'agent_turn_metrics', waitMs, thinkMs, rateLimitCount, fallbackCount }),
+  });
+  const data = summarizeTurnLogs([
+    row(-1, 10000, 10000, 1, 2),
+    row(5, 1000, 3000, 2, 1),
+    row(10, 5000, 4000, 0, 0),
+    row(20, null, 7000, 0, 0),
+  ], start);
+  assert.deepEqual(data.wait, { p50: 1000, p95: 5000, samples: 2 });
+  assert.deepEqual(data.think, { p50: 4000, p95: 7000, samples: 3 });
+  assert.equal(data.rateLimits, 3);
+  assert.equal(data.fallbacks, 3);
 });

@@ -4,6 +4,8 @@ import { createLog } from '@/lib/logger';
 import type { FlushedChatTurn } from './turn-payload';
 import { isGeminiRateLimit, withGeminiAdmission } from './gemini-limiter';
 
+export const BACKGROUND_RATE_LIMIT_LOG = 'Batas Gemini tercapai di luar giliran chat';
+
 type GeminiOperation = 'generate' | 'embedding' | 'cache';
 type DeliveryStatus = 'sent' | 'skipped' | 'failed';
 
@@ -68,7 +70,14 @@ export function measureGeminiCall<T>(
 ): Promise<T> {
   return withGeminiAdmission(async (signal) => {
     const metrics = currentTurn.getStore();
-    if (!metrics || metrics.closed) return call(signal);
+    if (!metrics || metrics.closed) {
+      try {
+        return await call(signal);
+      } catch (error) {
+        if (isGeminiRateLimit(error)) void createLog('AGENT', 'WARNING', BACKGROUND_RATE_LIMIT_LOG, { rateLimitCount: 1 });
+        throw error;
+      }
+    }
     const key = JSON.stringify([model, operation]);
     const record = metrics.calls.get(key) ?? { model, operation, count: 0, rateLimited: 0 };
     metrics.calls.set(key, record);

@@ -83,8 +83,8 @@ export async function claimTurn(workerId: string, agingMs: number, onlyChat?: st
   return prisma.$transaction(async (tx) => {
     // Lock the parent row, not only the candidate job. Enqueue and cancellation
     // take the same lock, so a later open job cannot overtake a recovered job.
-    const candidates = await tx.$queryRaw<Array<{ id: string; chatId: string }>>`
-      SELECT j.id, c.id AS "chatId"
+    const candidates = await tx.$queryRaw<Array<{ id: string; chatId: string; dbNow: Date }>>`
+      SELECT j.id, c.id AS "chatId", now() AS "dbNow"
       FROM "AgentTurnJob" j JOIN "Chat" c ON c.id = j."chatId"
       WHERE j.status = 'QUEUED' AND j."readyAt" <= now() AND j."deadlineAt" > now()
       ${onlyChat ? Prisma.sql`AND c.id = ${onlyChat}` : Prisma.empty}
@@ -105,7 +105,8 @@ export async function claimTurn(workerId: string, agingMs: number, onlyChat?: st
       where: { chatId: candidate.chatId, status: { in: nonterminal } },
       orderBy: { chatSequence: 'asc' },
     });
-    const now = new Date();
+    // Use the same database clock that selected the candidate.
+    const now = candidate.dbNow;
     if (!head || head.id !== candidate.id || head.status !== 'QUEUED' || head.readyAt > now || head.deadlineAt <= now) return null;
     const sending = await tx.agentDelivery.count({ where: { jobId: head.id, status: { in: ['SENDING', 'UNKNOWN'] } } });
     if (sending) return null;

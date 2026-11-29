@@ -1,16 +1,12 @@
 import { NextResponse } from 'next/server';
-import { getStoredQueueStats } from '@/lib/agent/turn-worker';
-import { getGeminiAdmissionStats } from '@/lib/agent/gemini-limiter';
-import { getOutboundStats } from '@/lib/outbound-pacer';
-import { getWorkspaceSettings } from '@/lib/settings';
+import { getAgentCapacity } from '@/lib/agent/capacity';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  const [settings, queue] = await Promise.all([getWorkspaceSettings(), getStoredQueueStats()]);
-  return NextResponse.json({
-    queue: { ...queue, limit: settings.agentConfig.maxConcurrentTurns },
-    gemini: getGeminiAdmissionStats(),
-    outbound: { ...getOutboundStats(), hourlyLimit: settings.guardrail.outboundMaxPerHour },
-  });
+  try {
+    return NextResponse.json(await getAgentCapacity(), { headers: { 'Cache-Control': 'no-store' } });
+  } catch {
+    return NextResponse.json({ error: 'Data kapasitas belum tersedia.' }, { status: 503 });
+  }
 }

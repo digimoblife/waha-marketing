@@ -359,7 +359,9 @@ Log `AGENT` dengan `details.event = agent_turn_metrics` memuat identitas chat da
 - `ERROR` saat pemutus otomatis jalur kirim aktif.
 - Isi log hanya memuat `chatId`, `jobId`, dan angka; **tidak** memuat isi pesan.
 
-Di Fase 1, angka-angka ini diambil dari state memori lewat endpoint admin. Di Fase 2, angka diambil dari tabel `AgentTurnJob`.
+Panel membaca `/api/admin/agent/capacity` setiap 5 detik saat tab terlihat. Slot, jumlah antrean, dan riwayat eskalasi berasal dari tabel `AgentTurnJob`. Puncak antrean diambil dari pengamatan worker dan disimpan agar tetap tersedia setelah restart. Puncak harian serta p50/p95 mengikuti kalender WIB. Persentil memakai sampel per percobaan turn. Gemini dan riwayat eskalasi memakai jendela 24 jam terakhir. Hitungan WhatsApp memakai satu jam bergulir. Pemakaian kuota mencakup percobaan pengiriman, sedangkan rincian CS dan broadcast menunjukkan pesan yang berhasil dicatat.
+
+Peringatan antrean dan kuota dicatat saat melewati ambang. Gangguan Gemini dicatat saat jeda limiter dimulai. Panel dapat menampilkan waktu pemutakhiran terakhir ketika data gagal dimuat kembali.
 
 ---
 
@@ -452,6 +454,12 @@ Setiap skenario memulihkan satu 429 simulasi melalui fallback. Angka waktu tungg
 - Lease berlaku 60 detik dan diperbarui setiap 20 detik. Jika terjadi crash sebelum kirim, worker dapat mengambil ulang job yang belum menjalankan tool dan belum mencapai batas percobaan. Balasan terkonfirmasi menyelesaikan job. Pengiriman yang tidak pasti masuk ke bantuan admin dan tidak dicoba ulang otomatis. Penggabungan chat lama yang masih memiliki job ditunda agar referensi pesannya tetap tersedia.
 - Simulasi 10, 30, dan 100 chat menghasilkan 140 balasan. Waktu tunggu p50/p95 berturut-turut 13,5/31,8 detik, 40,7/71,5 detik, dan 118,6/213,2 detik. Jarak kirim terpendek 2.009 ms dengan konfigurasi minimum 2 detik.
 
+### Catatan operasional Fase 3
+
+- Panel Kapasitas Agent tersedia untuk admin di `/overview`, dengan tautan ke chat dari riwayat eskalasi. Fase ini tidak memerlukan perubahan skema.
+- Pemeriksaan kesiapan job memakai waktu PostgreSQL yang sama setelah kandidat dipilih. Selisih kecil jam antara aplikasi dan database tidak lagi membuat job siap ditolak saat diklaim.
+- Simulasi 10, 30, dan 100 chat menghasilkan 140 balasan. Waktu tunggu p50/p95 berturut-turut 12,9/32,8 detik, 40,3/70,2 detik, dan 122,5/219,7 detik. Jarak kirim terpendek 2.010 ms dengan konfigurasi minimum 2 detik.
+
 ## 14. Risiko
 
 | Risiko | Mitigasi |
@@ -494,7 +502,7 @@ Bagian ini ditujukan bagi pelaksana (pengembang atau agen AI). Dokumen ini dibac
 | 0 — Ukur | Selesai | `feat/agent-queue-fase-0` | Metrik per turn, simulasi mock 10/30/100, dan 60 tes termasuk integrasi PostgreSQL + pgvector lulus. |
 | 1 — Pembatas memori | Selesai | `feat/agent-queue-fase-1` | 75 tes lulus, termasuk PostgreSQL + pgvector. Simulasi 10/30/100 lulus. |
 | 2 — Antrean persisten | Selesai | `feat/agent-queue-fase-2` | 81 tes lulus. Pemulihan pada proses Node baru, klaim paralel, dan simulasi 10/30/100 lulus. |
-| 3 — Visibilitas | Belum dikerjakan | — | Mulai setelah Fase 2 di-merge. |
+| 3 — Visibilitas | Selesai | `feat/agent-queue-fase-3` | Panel, log operasional, 84 tes, dan simulasi 10/30/100 lulus. |
 
 Setiap PR fase **wajib memperbarui baris fasenya** di tabel ini (status `Selesai`, nama branch/PR, dan catatan singkat termasuk penyimpangan dari rancangan).
 

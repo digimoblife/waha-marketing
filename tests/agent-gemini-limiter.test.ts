@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { setImmediate as next } from 'node:timers/promises';
 
 let enabled = true;
+const warningStatuses: string[] = [];
 Object.assign(globalThis, {
   prisma: {
+    log: { create: async ({ data }: { data: { status: string } }) => warningStatuses.push(data.status) },
     appSetting: {
       findMany: async () => [{
         key: 'agent_config',
@@ -21,6 +23,7 @@ test('a 429 cools down other calls and OFF prevents a waiting turn from calling 
   await assert.rejects(withGeminiAdmission(async () => {
     throw Object.assign(new Error('rate limited'), { status: 429 });
   }));
+  assert.deepEqual(warningStatuses, ['WARNING']);
   const until = getGeminiAdmissionStats().cooldownUntil!;
   assert.ok(until - Date.now() >= 10_000);
 

@@ -4,6 +4,7 @@ import { setImmediate as next } from 'node:timers/promises';
 
 let hourlyLimit = 30;
 let circuitBreakerErrors = 2;
+const logs: Array<{ status: string; message: string }> = [];
 Object.assign(globalThis, {
   prisma: {
     appSetting: { findMany: async () => [{ key: 'guardrail', value: JSON.stringify({
@@ -14,7 +15,7 @@ Object.assign(globalThis, {
       findMany: async () => [],
     },
     agentDelivery: { aggregate: async () => ({ _max: { createdAt: null, finishedAt: null } }) },
-    log: { create: async () => ({}) },
+    log: { create: async ({ data }: { data: { status: string; message: string } }) => logs.push(data) },
   },
 });
 
@@ -71,6 +72,8 @@ test('rolling cap blocks automatic traffic and the breaker pauses repeated WAHA 
   }
   await assert.rejects(paceOutbound('BROADCAST', async () => assert.fail('hourly quota')), { message: 'OUTBOUND_LIMIT' });
   await assert.rejects(paceOutbound('AI_REPLY', async () => assert.fail('hourly quota')), { message: 'OUTBOUND_LIMIT' });
+  assert.equal(logs.filter(({ message }) => message.includes('mencapai 80%')).length, 1);
+  assert.equal(logs.filter(({ status }) => status === 'ERROR').length, 1);
 });
 
 test('twenty mixed automated messages share one minimum gap', async (t) => {
