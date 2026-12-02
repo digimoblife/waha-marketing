@@ -320,11 +320,27 @@ export async function syncAllLapaqKnowledge(options?: {
     if (res.embedded) embeddedCount++;
   }
 
+  // Policy & FAQ hanya berasal dari bundle. Bila sebuah kunci hilang dari bundle (mis. chunk induk
+  // yang sudah dipecah per butir), nonaktifkan agar tidak ikut terambil bersama versi barunya.
+  // Dijaga bundleLoaded > 0 agar bundle yang hilang/gagal dibaca tidak mematikan semua policy.
+  let deactivated = 0;
+  if (bundleLoaded > 0) {
+    const res = await prisma.knowledgeChunk.updateMany({
+      where: {
+        isActive: true,
+        sourceType: { in: ['LOCKED_POLICY', 'PUBLIC_FAQ'] },
+        sourceKey: { notIn: Array.from(allChunks.keys()) },
+      },
+      data: { isActive: false },
+    });
+    deactivated = res.count;
+  }
+
   await createLog(
     'AGENT',
     'SUCCESS',
     `Knowledge Sync selesai: ${bundleLoaded} bundle, ${onlineTutorialsFetched} online tutorial, ${upserted} diperbarui, ${embeddedCount} di-embed`,
-    { bundleLoaded, onlineTutorialsFetched, upserted, embeddedCount, skippedUnchanged, warnings }
+    { bundleLoaded, onlineTutorialsFetched, upserted, embeddedCount, skippedUnchanged, deactivated, warnings }
   );
 
   return {
@@ -379,6 +395,14 @@ export function expandSellerQuery(rawQuery: string): string {
 }
 
 /**
+ * Batas jarak cosine (makin kecil makin mirip) untuk hasil pencarian vektor KnowledgeChunk.
+ * Terukur dengan `npm run eval:retrieval`: pertanyaan sah paling jauh 0,32 sedangkan pertanyaan
+ * di luar domain paling dekat 0,357. Pada 0,40 semua pertanyaan sah lolos dan sebagian besar
+ * pertanyaan di luar domain tertolak. Ukur ulang bila model embedding atau korpus berubah.
+ */
+export const KNOWLEDGE_MAX_DISTANCE = 0.4;
+
+/**
  * Hybrid Semantic + Keyword Retrieval over KnowledgeChunk.
  * Uses pgvector HNSW cosine distance when GEMINI_API_KEY is available, with automatic keyword fallback.
  */
@@ -417,11 +441,15 @@ export async function searchKnowledgeBase(
         );
 
         if (rows.length > 0) {
-          return rows.map((r) => ({
-            ...r,
-            distance: Number(r.distance),
-            structuredMeta: r.structuredMeta ? JSON.parse(r.structuredMeta) : null,
-          }));
+          // Buang hasil yang terlalu jauh. Bila semuanya jauh, kembalikan kosong: jangan jatuh ke
+          // pencarian kata kunci, yang selalu mengembalikan sesuatu untuk pertanyaan di luar domain.
+          return rows
+            .filter((r) => Number(r.distance) <= KNOWLEDGE_MAX_DISTANCE)
+            .map((r) => ({
+              ...r,
+              distance: Number(r.distance),
+              structuredMeta: r.structuredMeta ? JSON.parse(r.structuredMeta) : null,
+            }));
         }
       }
     } catch (err) {
@@ -475,7 +503,8 @@ export async function searchKnowledgeBase(
         { content: { contains: tok, mode: 'insensitive' } },
       ]),
     },
-    take: 58,
+    // Skor dihitung di memori; jangan memotong kandidat secara acak (tanpa ORDER BY) sebelum diberi skor.
+    take: 1000,
   });
 
   const scored = candidates

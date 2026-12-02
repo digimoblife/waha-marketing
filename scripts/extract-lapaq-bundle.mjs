@@ -243,20 +243,60 @@ function parseDemoFiles(demosDir) {
   return chunks;
 }
 
+/**
+ * Policy & FAQ dipecah per butir aturan. Satu chunk = satu topik, supaya embedding tajam
+ * dan tidak kalah dari tutorial/peta layar yang memang berisi satu topik.
+ * Kunci anak memakai format `<kunci-induk>/<butir>`; pencocokan lama berbasis kunci induk
+ * tetap bisa dikenali lewat awalan `<kunci-induk>/`.
+ */
 function buildCuratedLockedPolicies() {
+  const locked = (parent, slug, title, category, content, extraMeta = {}) => ({
+    sourceType: 'LOCKED_POLICY',
+    sourceKey: `${parent}/${slug}`,
+    title,
+    category,
+    content: sanitize(content),
+    structuredMeta: { locked: true, parentPolicy: parent, ...extraMeta },
+  });
+  const faq = (parent, slug, title, content) => ({
+    sourceType: 'PUBLIC_FAQ',
+    sourceKey: `${parent}/${slug}`,
+    title,
+    category: 'umum',
+    content: sanitize(content),
+    structuredMeta: { audience: 'ALL', parentPolicy: parent },
+  });
+
+  const KEUANGAN = 'policy:keuangan-qris-vs-manual';
+  const VALIDASI = 'policy:aturan-validasi-tersembunyi-produk-dan-toko';
+  const SEGERA = 'policy:fitur-segera-hadir';
+  const FAQ = 'faq:tiga-audiens-calon-seller-dan-pembeli';
+  const segeraNote =
+    'Fitur ini tampil sebagai "Segera hadir" dan belum dapat digunakan saat ini. Sampaikan jujur bahwa fitur sedang dikembangkan tanpa menjanjikan tanggal rilis.';
+
   return [
-    {
-      sourceType: 'LOCKED_POLICY',
-      sourceKey: 'policy:keuangan-qris-vs-manual',
-      title: 'Aturan Baku Pencairan Dana QRIS Lapaq vs Transfer Manual & Penarikan Dompet',
-      category: 'uang',
-      content: sanitize(
-        `1. Pembayaran Online (QRIS Lapaq): terkonfirmasi otomatis oleh sistem (tidak bisa dikonfirmasi/dibatalkan manual). Dana masuk ke menu Dompet pada status "Menunggu cair", lalu berpindah ke "Saldo tersedia" keesokan harinya (H+1) pukul 12.00 WIB.\n` +
-          `2. Transfer Bank Manual & QRIS Statis: uang pembayaran dari pembeli masuk langsung ke rekening pribadi/toko milik seller (TIDAK masuk ke menu Dompet Lapaq). Seller wajib memeriksa bukti bayar dan menekan Konfirmasi pembayaran secara manual di detail pesanan.\n` +
-          `3. Penarikan Saldo Dompet: wajib mengisi Rekening Pencairan di menu Dompet dan memverifikasi kode OTP ke email pemilik (berlaku 10 menit). Diproses maksimal 1x24 jam kerja. Hanya boleh ada 1 penarikan berjalan (pending) pada satu waktu.`
-      ),
-      structuredMeta: { locked: true },
-    },
+    locked(
+      KEUANGAN,
+      'qris-online-dana-cair',
+      'Aturan Pencairan Dana Pembayaran Online QRIS Lapaq (Menunggu Cair dan Saldo Tersedia)',
+      'uang',
+      `Pembayaran Online (QRIS Lapaq) terkonfirmasi otomatis oleh sistem dan tidak bisa dikonfirmasi atau dibatalkan manual. Dana masuk ke menu Dompet pada status "Menunggu cair", lalu berpindah ke "Saldo tersedia" keesokan harinya (H+1) pukul 12.00 WIB.`
+    ),
+    locked(
+      KEUANGAN,
+      'transfer-manual-dan-qris-statis',
+      'Aturan Transfer Bank Manual dan QRIS Statis (Dana Tidak Masuk Dompet, Konfirmasi Manual)',
+      'uang',
+      `Pada Transfer Bank Manual dan QRIS Statis, uang pembayaran dari pembeli masuk langsung ke rekening pribadi atau toko milik seller dan TIDAK masuk ke menu Dompet Lapaq. Seller wajib memeriksa bukti bayar dan menekan Konfirmasi pembayaran secara manual di detail pesanan.`
+    ),
+    locked(
+      KEUANGAN,
+      'penarikan-saldo-dompet',
+      'Aturan Penarikan Saldo Dompet (Rekening Pencairan, Kode OTP Email, Waktu Proses)',
+      'uang',
+      `Penarikan saldo Dompet wajib mengisi Rekening Pencairan di menu Dompet dan memverifikasi kode OTP yang dikirim ke email pemilik (berlaku 10 menit). Penarikan diproses maksimal 1x24 jam kerja. Hanya boleh ada 1 penarikan berjalan (pending) pada satu waktu.`
+    ),
+
     {
       sourceType: 'LOCKED_POLICY',
       sourceKey: 'policy:refund-wajib-eskalasi',
@@ -267,45 +307,126 @@ function buildCuratedLockedPolicies() {
       ),
       structuredMeta: { locked: true, escalateImmediately: true },
     },
-    {
-      sourceType: 'LOCKED_POLICY',
-      sourceKey: 'policy:aturan-validasi-tersembunyi-produk-dan-toko',
-      title: 'Daftar Kendala Validasi Umum Produk, Kategori, Draft Impor, dan Pengaturan Toko',
-      category: 'troubleshooting',
-      content: sanitize(
-        `1. Tombol Tambah Produk Terkunci: setiap produk di Lapaq wajib memiliki kategori. Jika belum ada kategori, muncul pesan "Buat kategori terlebih dahulu". Buat kategori dulu di menu Produk > Kategori Produk.\n` +
-          `2. Gagal Upload Foto atau Gagal Simpan Produk: foto produk wajib format JPG, PNG, atau WebP (format HEIC iPhone atau SVG ditolak), ukuran maksimal 2 MB per foto, maksimal 5 foto per produk, rasio disarankan persegi 1:1 (800x800 px). Untuk produk fisik, pastikan kolom Harga jual, Stok, dan Berat (gram) sudah diisi sebelum klik Simpan produk.\n` +
-          `3. Produk Hasil Migrasi/Impor Shopee Tidak Tampil di Toko: produk hasil impor otomatis berstatus Draft. Produk Draft TIDAK BISA diaktifkan lewat tombol saklar di tabel daftar produk; seller harus klik Edit pada produk tersebut, melengkapi Berat (gram) jika masih kosong, memilih status Publikasi = Aktif, lalu klik Simpan produk.\n` +
-          `4. Nama Toko & Link Toko: alamat link (slug) toko bersifat permanen sejak pendaftaran dan tidak dapat diubah, sedangkan Nama Toko hanya dapat diubah setiap 3 bulan sekali di Pengaturan > Umum.\n` +
-          `5. Perubahan Pengaturan Pembayaran meminta verifikasi kode OTP ke email pemilik toko.`
-      ),
-      structuredMeta: { locked: true },
-    },
-    {
-      sourceType: 'LOCKED_POLICY',
-      sourceKey: 'policy:fitur-segera-hadir',
-      title: 'Daftar Fitur Lapaq yang Masih Berstatus Segera Hadir (Belum Aktif)',
-      category: 'fitur-status',
-      content: sanitize(
-        `Fitur berikut tampil sebagai "Segera hadir" dan belum dapat digunakan saat ini: Pengaturan Domain Kustom sendiri, Pengaturan Notifikasi WhatsApp otomatis, Pengaturan Staf dan Akses (multi-admin), Gateway Pembayaran milik sendiri, serta Laporan Retur & Refund, Laporan Trafik & Sumber Trafik, dan Estimasi Pajak. Sampaikan jujur bahwa fitur sedang dikembangkan tanpa menjanjikan tanggal rilis.`
-      ),
-      structuredMeta: { featureStatus: 'COMING_SOON', locked: true },
-    },
-    {
-      sourceType: 'PUBLIC_FAQ',
-      sourceKey: 'faq:tiga-audiens-calon-seller-dan-pembeli',
-      title: 'Panduan Melayani Calon Seller Baru dan Pembeli Toko yang Salah Sambung',
-      category: 'umum',
-      content: sanitize(
-        `1. Untuk Calon Seller Baru: pendaftaran akun dan pembuatan toko dilakukan di halaman pendaftaran seller Lapaq. Setiap toko baru langsung mendapatkan masa uji coba gratis selama 14 hari, mendukung penjualan produk fisik maupun produk digital, mendukung pengaturan kurir reguler & instan, serta pembayaran QRIS maupun transfer manual.\n` +
-          `2. Untuk Pembeli Akhir Toko Merchant (Salah Sambung): WhatsApp ini adalah layanan bantuan resmi platform pembuat website toko online Lapaq, bukan admin penjual barang dari toko tempat pembeli berbelanja. Arahkan pembeli secara sopan untuk mengecek status pesanan di menu "Cek Pesanan" pada website toko tempat ia berbelanja atau menghubungi tombol WhatsApp penjual yang tertera di halaman toko tersebut.`
-      ),
-      structuredMeta: { audience: 'ALL' },
-    },
+
+    locked(
+      VALIDASI,
+      'kategori-wajib-tambah-produk',
+      'Tombol Tambah Produk Terkunci: Produk Wajib Punya Kategori ("Buat kategori terlebih dahulu")',
+      'troubleshooting',
+      `Setiap produk di Lapaq wajib memiliki kategori. Jika belum ada kategori, tombol Tambah Produk terkunci dan muncul pesan "Buat kategori terlebih dahulu". Buat kategori dulu di menu Produk > Kategori Produk.`
+    ),
+    locked(
+      VALIDASI,
+      'foto-dan-simpan-produk',
+      'Gagal Upload Foto atau Gagal Simpan Produk: Format, Ukuran, Jumlah Foto, dan Kolom Wajib',
+      'troubleshooting',
+      `Foto produk wajib berformat JPG, PNG, atau WebP (format HEIC iPhone atau SVG ditolak), ukuran maksimal 2 MB per foto, maksimal 5 foto per produk, rasio disarankan persegi 1:1 (800x800 px). Untuk produk fisik, pastikan kolom Harga jual, Stok, dan Berat (gram) sudah diisi sebelum klik Simpan produk.`
+    ),
+    locked(
+      VALIDASI,
+      'produk-impor-draft-tidak-tampil',
+      'Produk Hasil Migrasi atau Impor Shopee Tidak Tampil di Toko (Status Draft)',
+      'troubleshooting',
+      `Produk hasil impor atau migrasi Shopee otomatis berstatus Draft sehingga tidak tampil di toko. Produk Draft TIDAK BISA diaktifkan lewat tombol saklar di tabel daftar produk. Seller harus klik Edit pada produk tersebut, melengkapi Berat (gram) jika masih kosong, memilih status Publikasi = Aktif, lalu klik Simpan produk.`
+    ),
+    locked(
+      VALIDASI,
+      'nama-toko-dan-link-toko',
+      'Aturan Mengubah Nama Toko dan Link (Slug) Toko',
+      'troubleshooting',
+      `Alamat link (slug) toko bersifat permanen sejak pendaftaran dan tidak dapat diubah. Nama Toko hanya dapat diubah setiap 3 bulan sekali di Pengaturan > Umum.`
+    ),
+    locked(
+      VALIDASI,
+      'otp-ubah-pengaturan-pembayaran',
+      'Mengubah Pengaturan Pembayaran Meminta Verifikasi Kode OTP ke Email Pemilik Toko',
+      'troubleshooting',
+      `Setiap perubahan Pengaturan Pembayaran meminta verifikasi kode OTP yang dikirim ke email pemilik toko.`
+    ),
+
+    locked(
+      SEGERA,
+      'domain-kustom',
+      'Fitur Segera Hadir: Pengaturan Domain Kustom (Domain Sendiri)',
+      'fitur-status',
+      `Pengaturan Domain Kustom sendiri (memakai domain milik seller untuk toko) belum aktif. ${segeraNote}`,
+      { featureStatus: 'COMING_SOON' }
+    ),
+    locked(
+      SEGERA,
+      'notifikasi-whatsapp-otomatis',
+      'Fitur Segera Hadir: Pengaturan Notifikasi WhatsApp Otomatis ke Pembeli',
+      'fitur-status',
+      `Pengaturan Notifikasi WhatsApp otomatis belum aktif. ${segeraNote}`,
+      { featureStatus: 'COMING_SOON' }
+    ),
+    locked(
+      SEGERA,
+      'staf-dan-akses',
+      'Fitur Segera Hadir: Pengaturan Staf dan Akses (Multi-Admin)',
+      'fitur-status',
+      `Pengaturan Staf dan Akses (multi-admin, menambah pegawai atau karyawan) belum aktif. ${segeraNote}`,
+      { featureStatus: 'COMING_SOON' }
+    ),
+    locked(
+      SEGERA,
+      'gateway-pembayaran-sendiri',
+      'Fitur Segera Hadir: Gateway Pembayaran Milik Sendiri',
+      'fitur-status',
+      `Gateway Pembayaran milik seller sendiri belum aktif. ${segeraNote}`,
+      { featureStatus: 'COMING_SOON' }
+    ),
+    locked(
+      SEGERA,
+      'laporan-retur-trafik-pajak',
+      'Fitur Segera Hadir: Laporan Retur & Refund, Laporan Trafik & Sumber Trafik, Estimasi Pajak',
+      'fitur-status',
+      `Laporan Retur & Refund, Laporan Trafik & Sumber Trafik, dan Estimasi Pajak belum aktif. ${segeraNote}`,
+      { featureStatus: 'COMING_SOON' }
+    ),
+
+    faq(
+      FAQ,
+      'calon-seller-baru',
+      'Panduan Melayani Calon Seller Baru: Pendaftaran dan Masa Uji Coba Gratis 14 Hari',
+      `Pendaftaran akun dan pembuatan toko dilakukan di halaman pendaftaran seller Lapaq. Setiap toko baru langsung mendapatkan masa uji coba gratis selama 14 hari, mendukung penjualan produk fisik maupun produk digital, mendukung pengaturan kurir reguler & instan, serta pembayaran QRIS maupun transfer manual.`
+    ),
+    faq(
+      FAQ,
+      'pembeli-salah-sambung',
+      'Panduan Melayani Pembeli Toko yang Salah Sambung (Pesanan Belum Sampai, Cek Pesanan)',
+      `WhatsApp ini adalah layanan bantuan resmi platform pembuat website toko online Lapaq, bukan admin penjual barang dari toko tempat pembeli berbelanja. Arahkan pembeli secara sopan untuk mengecek status pesanan di menu "Cek Pesanan" pada website toko tempat ia berbelanja atau menghubungi tombol WhatsApp penjual yang tertera di halaman toko tersebut.`
+    ),
   ];
 }
 
+const isCuratedPolicyChunk = (c) =>
+  c.sourceType === 'LOCKED_POLICY' ||
+  c.sourceKey.startsWith('policy:') ||
+  c.sourceKey.startsWith('faq:tiga-audiens');
+
+/**
+ * `--policies-only`: ganti hanya chunk policy/FAQ di bundle yang sudah ada,
+ * tanpa perlu repo Lapaq lokal. Chunk lain tidak disentuh.
+ */
+function patchPoliciesOnly() {
+  const bundle = JSON.parse(fs.readFileSync(OUT_FILE, 'utf8'));
+  const kept = bundle.chunks.filter((c) => !isCuratedPolicyChunk(c));
+  const chunks = [...kept, ...buildCuratedLockedPolicies()];
+  const out = { ...bundle, generatedAt: new Date().toISOString(), totalChunks: chunks.length, chunks };
+  fs.writeFileSync(OUT_FILE, JSON.stringify(out, null, 2), 'utf8');
+  console.log(
+    `[kb:extract-lapaq] --policies-only: ${bundle.chunks.length - kept.length} chunk policy lama diganti ${
+      chunks.length - kept.length
+    } chunk baru (total ${chunks.length}).`
+  );
+}
+
 function main() {
+  if (process.argv.includes('--policies-only')) {
+    patchPoliciesOnly();
+    return;
+  }
   const chunks = [];
 
   const invPath = path.join(LAPAQ_REPO_DIR, 'docs', 'audit', 'merchant-feature-inventory.md');

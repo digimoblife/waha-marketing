@@ -191,6 +191,12 @@ export async function executeAgentToolCall(
       const chunks = await searchKnowledgeBase(query, 5);
       return {
         foundCount: chunks.length,
+        ...(chunks.length === 0
+          ? {
+              note:
+                'Tidak ada panduan Lapaq yang cukup relevan. Jangan mengarang jawaban: bila pertanyaan terkait Lapaq, sampaikan belum menemukan informasinya dan ikuti aturan eskalasi; bila di luar Lapaq, tolak sesuai batasan domain.',
+            }
+          : {}),
         items: chunks.map((ch) => ({
           sourceType: ch.sourceType,
           sourceKey: ch.sourceKey,

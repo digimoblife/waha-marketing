@@ -352,7 +352,10 @@ test('Eval Suite 3 (Golden Seller Benchmark): 40 Real Seller, Slang, Finance & C
       );
     }
 
-    const keyMatched = hits.some((h) => item.expectKeys.includes(h.sourceKey));
+    // Chunk policy dipecah per butir: kunci anak berformat `<kunci-induk>/<butir>`.
+    const keyMatched = hits.some((h) =>
+      item.expectKeys.some((k) => h.sourceKey === k || h.sourceKey.startsWith(`${k}/`))
+    );
     const regexMatched = item.mustMatchRegex
       ? new RegExp(item.mustMatchRegex, 'i').test(combinedContent)
       : true;
