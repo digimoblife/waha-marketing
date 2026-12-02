@@ -11,8 +11,6 @@ import {
   Loader2,
   Plus,
   Copy,
-  Bot,
-  UserCheck,
 } from 'lucide-react';
 import { formatDisplayPhone, isLid } from '@/lib/phone';
 import { formatAccountDate } from '@/lib/date';
@@ -47,12 +45,13 @@ export default function MerchantInspector({
   onCloseDesktop,
   onOpenReminderModal,
   onCompleteReminder,
-  onChangeAgentMode,
   onContactUpdated,
   onMergeSuccess,
   onClearChat,
 }: MerchantInspectorProps) {
   const { notify } = useWorkspace();
+  const [tab, setTab] = useState<'profil' | 'aktivitas'>('profil');
+  const [showFullAddress, setShowFullAddress] = useState(false);
   const contact = chatData?.contact || null;
 
   // Internal Team Notes (Timeline: 3 latest + Save button)
@@ -94,6 +93,7 @@ export default function MerchantInspector({
 
   useEffect(() => {
     setShowAllNotes(false);
+    setShowFullAddress(false);
     setNewNoteText('');
     setEditingProfile(false);
     setAddingTag(false);
@@ -307,61 +307,31 @@ export default function MerchantInspector({
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 space-y-4">
-          {/* 0. Kontrol AI untuk Chat Ini */}
-          {!chatData?.isGroup && onChangeAgentMode && (
-            <div className="pb-4 border-b border-[#E8EFF3] space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#5C7685]">
-                  Agentic CS pada Chat Ini
-                </span>
-                <span
-                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                    chatData?.agentMode === 'HUMAN_TAKEOVER' || chatData?.agentMode === 'WAITING_TECH'
-                      ? 'bg-[#F4F8FA] text-[#5C7685] border-[#B0C4CF]'
-                      : 'bg-[#E7F8F1] text-[#0D6945] border-[#A7E7CB]'
-                  }`}
-                >
-                  {chatData?.agentMode === 'HUMAN_TAKEOVER'
-                    ? 'Nonaktif (Manual)'
-                    : chatData?.agentMode === 'WAITING_TECH'
-                    ? 'Menunggu Teknis'
-                    : 'AI Aktif'}
-                </span>
-              </div>
+          {/* Tabs */}
+          <div role="tablist" className="flex gap-1 p-0.5 bg-[#F4F8FA] border border-[#E8EFF3] rounded-md">
+            {([
+              ['profil', 'Profil'],
+              ['aktivitas', `Aktivitas${notesTotal + (chatData?.reminderAt ? 1 : 0) > 0 ? ` (${notesTotal + (chatData?.reminderAt ? 1 : 0)})` : ''}`],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={tab === key}
+                onClick={() => setTab(key)}
+                className={`flex-1 h-7 text-xs font-semibold rounded cursor-pointer transition ${
+                  tab === key
+                    ? 'bg-white text-[#0F232E] shadow-sm border border-[#D1DEE5]'
+                    : 'text-[#5C7685] hover:text-[#0F232E]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
 
-              <div className="grid grid-cols-2 gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => onChangeAgentMode('AI_ACTIVE')}
-                  className={`h-8 px-2 rounded-md border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                    (chatData?.agentMode || 'AI_ACTIVE') === 'AI_ACTIVE' ||
-                    chatData?.agentMode === 'STEP_BY_STEP'
-                      ? 'bg-[#00688E] border-[#00688E] text-white'
-                      : 'bg-white border-[#B0C4CF] text-[#435A68] hover:bg-[#ECF6FA]'
-                  }`}
-                >
-                  <Bot className="w-3.5 h-3.5" />
-                  <span>Pakai AI</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onChangeAgentMode('HUMAN_TAKEOVER')}
-                  className={`h-8 px-2 rounded-md border text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
-                    chatData?.agentMode === 'HUMAN_TAKEOVER' || chatData?.agentMode === 'WAITING_TECH'
-                      ? 'bg-[#0F232E] border-[#0F232E] text-white'
-                      : 'bg-white border-[#B0C4CF] text-[#435A68] hover:bg-[#F4F8FA]'
-                  }`}
-                >
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>Tanpa AI</span>
-                </button>
-              </div>
-              <p className="text-[11px] text-[#809AA8] leading-snug">
-                Pilih apakah obrolan nomor ini dijawab otomatis oleh Agent AI atau khusus manual oleh operator.
-              </p>
-            </div>
-          )}
-
+          {tab === 'aktivitas' && (
+          <>
           {/* 1. Pengingat Operator */}
           <div className="pb-4 border-b border-[#E8EFF3] space-y-2.5">
             <div className="flex items-center justify-between">
@@ -417,13 +387,18 @@ export default function MerchantInspector({
               <button
                 type="button"
                 onClick={onOpenReminderModal}
-                className="w-full h-8 bg-white hover:bg-[#F4F8FA] border border-[#B0C4CF] text-[#0F232E] text-xs font-semibold rounded-md transition cursor-pointer"
+                className="text-[11.5px] font-semibold text-[#00688E] hover:underline inline-flex items-center gap-1 cursor-pointer"
               >
-                + Atur Pengingat Follow-Up
+                <Plus className="w-3 h-3" /> Atur pengingat follow-up
               </button>
             )}
           </div>
 
+          </>
+          )}
+
+          {tab === 'profil' && (
+          <>
           {/* 2. Identitas Toko */}
           <div className="pb-4 border-b border-[#E8EFF3] space-y-2.5">
             <div className="flex items-center justify-between">
@@ -526,9 +501,20 @@ export default function MerchantInspector({
                 {(contact?.businessCategory || contact?.address) && (
                   <div>
                     <div className="text-[11px] text-[#809AA8]">Kategori & Lokasi</div>
-                    <div className="font-medium text-[#0F232E]">
+                    <div
+                      className={`font-medium text-[#0F232E] ${showFullAddress ? '' : 'line-clamp-2'}`}
+                    >
                       {[contact?.businessCategory, contact?.address].filter(Boolean).join(' — ')}
                     </div>
+                    {[contact?.businessCategory, contact?.address].filter(Boolean).join(' — ').length > 80 && (
+                      <button
+                        type="button"
+                        onClick={() => setShowFullAddress((v) => !v)}
+                        className="text-[11px] font-semibold text-[#00688E] hover:underline cursor-pointer"
+                      >
+                        {showFullAddress ? 'Ringkas' : 'Lihat lengkap'}
+                      </button>
+                    )}
                   </div>
                 )}
                 {contact?.email && (
@@ -630,6 +616,11 @@ export default function MerchantInspector({
             )}
           </div>
 
+          </>
+          )}
+
+          {tab === 'aktivitas' && (
+          <>
           {/* 4. Catatan Internal Tim (Save Button + 3 Catatan Terakhir) */}
           <div className="pb-4 border-b border-[#E8EFF3] space-y-2.5">
             <div className="flex items-center justify-between">
@@ -699,6 +690,11 @@ export default function MerchantInspector({
             </div>
           </div>
 
+          </>
+          )}
+
+          {tab === 'profil' && (
+          <>
           {/* 5. Merge LID (Preserved existing capability) */}
           {isLidChat && (
             <div className="pb-4 border-b border-[#E8EFF3] space-y-2">
@@ -780,6 +776,8 @@ export default function MerchantInspector({
               </div>
             )}
           </div>
+          </>
+          )}
         </div>
       </aside>
     </>

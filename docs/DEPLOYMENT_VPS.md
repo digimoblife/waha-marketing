@@ -1,0 +1,137 @@
+# Deployment ke VPS (Docker Compose)
+
+Panduan men-deploy `waha-marketing` ke VPS produksi. Arsitektur: **Nginx (host, TLS)** → container `web` (Next.js standalone, port `3050`, di-bind ke `127.0.0.1:8787`) + `postgres` (pgvector/pg16) + `waha` (engine WhatsApp NOWEB), semuanya dikelola `docker-compose.prod.yml`.
+
+> Nilai rahasia (`.env`, kunci API, kata sandi DB) **tidak** disimpan di git. Jangan pernah meng-commit `.env`, `waha_sessions/`, `*.db`, atau `public/uploads/*`.
+
+## 1. Gambaran Lingkungan Produksi
+
+| Item | Nilai |
+| --- | --- |
+| SSH alias (mesin pengembang) | `vps` (didefinisikan di `~/.ssh/config`) |
+| Direktori aplikasi di VPS | `/opt/waha-marketing` (clone git dari `origin`, branch `main`) |
+| Domain | `waha.deployroom.my.id` |
+| Compose file | `docker-compose.prod.yml` (project `waha-marketing`) |
+| Container | `waha-marketing-web`, `waha-marketing-postgres`, `waha-marketing-engine` |
+| Reverse proxy | Nginx host, `/etc/nginx/sites-available/waha.deployroom.my.id` (TLS via Certbot), template: `nginx-waha.conf` |
+| Volume persisten | `waha_pgdata` (Postgres), `./waha_sessions` (sesi WA), `./public/uploads` (media), `./data` (bundel pengetahuan) |
+
+## 2. Prasyarat (sekali saja, VPS baru)
+
+1. Docker Engine + plugin Compose, Nginx, Certbot, Git.
+2. DNS `A` record domain mengarah ke IP VPS.
+3. Clone repo:
+   ```bash
+   sudo git clone https://github.com/digimoblife/waha-marketing.git /opt/waha-marketing
+   cd /opt/waha-marketing
+   ```
+4. Buat `.env` di server dari template (`cp .env.example .env`) lalu isi nilai produksi:
+   - `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, dan `DATABASE_URL` yang konsisten (host `postgres`, bukan `localhost`).
+   - `WAHA_API_KEY` (kuat, acak), `JWT_SECRET` (acak, panjang).
+   - `NEXT_PUBLIC_APP_URL=https://<domain>`.
+   - `GEMINI_API_KEY`; `LAPAQ_INTERNAL_API_URL` + `INTERNAL_CS_API_KEY` bersifat opsional (kosong = mode `STANDALONE`).
+5. Nginx: salin `nginx-waha.conf` ke `/etc/nginx/sites-available/<domain>`, symlink ke `sites-enabled`, lalu terbitkan TLS:
+   ```bash
+   sudo ln -s /etc/nginx/sites-available/<domain> /etc/nginx/sites-enabled/
+   sudo nginx -t && sudo systemctl reload nginx
+   sudo certbot --nginx -d <domain>
+   ```
+6. Jalankan pertama kali (lihat bagian 3), lalu **buat skema DB + indeks vektor** (bagian 4).
+7. Ganti kredensial admin bawaan (`admin` / `admin123`, dibuat otomatis saat user pertama) segera setelah login pertama lewat `/users`.
+
+## 3. Deploy Rutin (update kode)
+
+Dari mesin pengembang, pastikan semua perubahan sudah di-push ke `origin/main`, lalu:
+
+```bash
+ssh vps 'cd /opt/waha-marketing && git pull --ff-only origin main && docker compose -f docker-compose.prod.yml up -d --build web'
+```
+
+Penjelasan:
+- `git pull --ff-only` menolak merge otomatis; bila gagal, ada perubahan lokal di server (periksa `git status`).
+- `up -d --build web` hanya membangun ulang & me-restart container `web`. `postgres` dan `waha` tidak disentuh, sehingga sesi WhatsApp tetap tersambung.
+- Build multi-stage (`Dockerfile`) menjalankan `prisma generate` dan `next build`; butuh beberapa menit dan RAM cukup.
+
+### Bila skema Prisma berubah
+
+Setelah container `web` naik, sinkronkan skema dari dalam container yang sedang berjalan atau dari host dengan Node:
+
+```bash
+ssh vps 'cd /opt/waha-marketing && docker compose -f docker-compose.prod.yml exec web npx prisma db push'
+ssh vps 'cd /opt/waha-marketing && docker compose -f docker-compose.prod.yml exec web node scripts/setup-pgvector-indexes.mjs'
+```
+
+> `prisma db push` dapat menghapus kolom/tabel bila skema menghilangkannya. **Backup dahulu** (bagian 6) sebelum mengubah skema yang destruktif.
+
+## 4. Inisialisasi Database (pertama kali)
+
+```bash
+cd /opt/waha-marketing
+docker compose -f docker-compose.prod.yml up -d postgres
+docker compose -f docker-compose.prod.yml up -d --build web
+docker compose -f docker-compose.prod.yml exec web npx prisma db push
+docker compose -f docker-compose.prod.yml exec web node scripts/setup-pgvector-indexes.mjs
+```
+
+Memigrasikan data lama dari SQLite lokal (opsional): `npm run db:migrate-sqlite` dijalankan dengan `DATABASE_URL` mengarah ke Postgres VPS.
+
+## 5. Verifikasi Setelah Deploy
+
+```bash
+ssh vps 'docker ps --filter name=waha-marketing --format "{{.Names}}  {{.Status}}"'
+ssh vps 'docker logs --tail 50 waha-marketing-web'
+curl -sI https://waha.deployroom.my.id/login | head -3     # harapkan HTTP 200
+```
+
+Lalu uji manual: login, buka `/inbox`, pastikan status sesi WAHA `WORKING`, kirim satu pesan uji.
+
+## 6. Backup & Restore
+
+Backup Postgres:
+
+```bash
+ssh vps 'docker exec waha-marketing-postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup-$(date +%F).sql
+```
+(jalankan di server, atau ganti `$POSTGRES_*` dengan nilai dari `.env` server.)
+
+Yang perlu ikut dibackup: dump DB, `/opt/waha-marketing/.env`, `waha_sessions/` (agar tidak perlu scan QR ulang), dan `public/uploads/`.
+
+Restore:
+
+```bash
+cat backup-YYYY-MM-DD.sql | ssh vps 'docker exec -i waha-marketing-postgres psql -U <user> -d <db>'
+```
+
+## 7. Rollback
+
+```bash
+ssh vps 'cd /opt/waha-marketing && git log --oneline -5'
+ssh vps 'cd /opt/waha-marketing && git checkout <commit-sebelumnya> && docker compose -f docker-compose.prod.yml up -d --build web'
+```
+Setelah stabil, kembali ke `main` dengan `git checkout main` begitu perbaikan sudah di-push. Bila rilis sempat mengubah skema DB, restore backup (bagian 6).
+
+## 8. Operasional Harian
+
+| Kebutuhan | Perintah (di VPS, dalam `/opt/waha-marketing`) |
+| --- | --- |
+| Log aplikasi | `docker logs -f waha-marketing-web` |
+| Log engine WA | `docker logs -f waha-marketing-engine` |
+| Restart web | `docker compose -f docker-compose.prod.yml restart web` |
+| Shell Postgres | `docker exec -it waha-marketing-postgres psql -U <user> -d <db>` |
+| Update bundel pengetahuan Lapaq | Generate lokal `npm run kb:extract-lapaq`, unggah via UI Admin, atau sertakan `data/lapaq-knowledge-bundle.json` pada deploy berikutnya |
+
+## 9. Pemecahan Masalah
+
+- **`web` crash-loop / 502 dari Nginx**: cek `docker logs waha-marketing-web`; penyebab umum `DATABASE_URL` salah (host harus `postgres`) atau skema belum di-push.
+- **Sesi WA offline setelah deploy**: pastikan `waha` tidak ikut di-recreate (gunakan `up -d --build web`, bukan tanpa nama service) dan `./waha_sessions` terpasang. Bila tetap offline, scan ulang QR di `/settings`.
+- **Webhook pesan tidak masuk**: `WHATSAPP_HOOK_URL` di compose harus `http://web:3050/api/webhook` dan container `web` sehat.
+- **Media tidak tampil**: periksa `NEXT_PUBLIC_APP_URL` (harus domain https produksi) dan izin tulis `public/uploads` (user container `nextjs`, uid 1001).
+- **Build kehabisan memori**: tambahkan swap atau bangun saat trafik sepi.
+
+## 10. Checklist Keamanan
+
+- `.env` di server berizin `600`, tidak ada di git.
+- Port `8787` hanya di-bind ke `127.0.0.1`; akses publik hanya lewat Nginx + HTTPS.
+- Kata sandi admin bawaan sudah diganti; `JWT_SECRET` dan `WAHA_API_KEY` unik dan kuat (bukan nilai contoh di `.env.example`).
+- Nilai default di `docker-compose.prod.yml` (mis. `waha_secret_2026`) hanya fallback pengembangan; **selalu** override lewat `.env` server.
+- Rahasia penyedia infrastruktur internal Lapaq tidak boleh muncul di output publik (lihat `docs/SECURITY_AND_GUARDRAILS.md`).

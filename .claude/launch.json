@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "waha-marketing-dev",
+      "runtimeExecutable": "/Users/cahyo/.nvm/versions/node/v24.14.0/bin/npm",
+      "runtimeArgs": ["run", "dev", "--", "-p", "3061"],
+      "port": 3061
+    }
+  ]
+}

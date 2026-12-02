@@ -20,9 +20,9 @@ import {
   WifiOff,
   ExternalLink,
   Bot,
-  UserCheck,
   AlertCircle,
   Ticket,
+  MoreHorizontal,
 } from 'lucide-react';
 import { formatDisplayPhone } from '@/lib/phone';
 import { interpolateTemplate } from '@/lib/template-utils';
@@ -148,6 +148,7 @@ export default function InboxChatPanel({
   const [replyingTo, setReplyingTo] = useState<any | null>(null);
   const [pendingFile, setPendingFile] = useState<PendingFile | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const [quickReplyOpen, setQuickReplyOpen] = useState(false);
   const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
   const [failedMedia, setFailedMedia] = useState<Record<string, boolean>>({});
@@ -380,107 +381,61 @@ export default function InboxChatPanel({
           </div>
 
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="text-[13.5px] font-bold text-[#0F232E] truncate">{displayName}</span>
-              {storeName && (
-                <span className="hidden sm:inline-flex px-1.5 py-0.5 rounded bg-[#ECF6FA] border border-[#A7D6E7] text-[#00688E] text-[10.5px] font-semibold truncate max-w-[160px]">
-                  {storeName}
-                </span>
-              )}
-              {(() => {
-                const mode = chatData?.agentMode || 'AI_ACTIVE';
-                const badgeMap: Record<string, { text: string; cls: string }> = {
-                  AI_ACTIVE: {
-                    text: 'AI Aktif',
-                    cls: 'bg-[#E7F8F1] border-[#A7E7CB] text-[#0D6945]',
-                  },
-                  STEP_BY_STEP: {
-                    text: 'Panduan AI',
-                    cls: 'bg-[#ECF6FA] border-[#A7D6E7] text-[#00688E]',
-                  },
-                  WAITING_TECH: {
-                    text: 'Menunggu Teknis',
-                    cls: 'bg-[#FDECEC] border-[#F7B4B6] text-[#9E1F23]',
-                  },
-                  HUMAN_TAKEOVER: {
-                    text: 'Diambil Alih',
-                    cls: 'bg-[#FEF5E4] border-[#F7D488] text-[#8F5A05]',
-                  },
-                };
-                const b = badgeMap[mode] || badgeMap.AI_ACTIVE;
-                return (
-                  <span
-                    className={`hidden sm:inline-flex items-center gap-1 px-1.5 py-0.5 rounded border text-[10.5px] font-semibold shrink-0 ${b.cls}`}
-                  >
-                    {mode === 'HUMAN_TAKEOVER' ? (
-                      <UserCheck className="w-3 h-3" />
-                    ) : (
-                      <Bot className="w-3 h-3" />
-                    )}
-                    <span>{b.text}</span>
-                  </span>
-                );
-              })()}
+            <div className="text-[13.5px] font-bold text-[#0F232E] truncate" title={displayName}>
+              {displayName}
             </div>
-            <div className="flex items-center gap-1.5 text-[11.5px] text-[#5C7685] truncate">
-              <span className="font-mono tabular-nums">{displayPhone}</span>
-              {contact?.businessCategory && (
-                <>
-                  <span>•</span>
-                  <span className="truncate">{contact.businessCategory}</span>
-                </>
+            <div className="text-[11.5px] text-[#5C7685] truncate">
+              {storeName || contact?.businessCategory ? (
+                <span title={displayPhone}>
+                  {[storeName, contact?.businessCategory].filter(Boolean).join(' · ')}
+                </span>
+              ) : (
+                <span className="font-mono tabular-nums">{displayPhone}</span>
               )}
             </div>
           </div>
         </div>
 
-        {/* Right Controls: AI Mode Toggle + PIC Assignee + Status + Inspector Toggle */}
+        {/* Right Controls: AI chip + PIC + Status + overflow + Inspector Toggle */}
         <div className="flex items-center gap-1.5 w-full md:w-auto justify-between md:justify-end shrink-0">
-          {onChangeAgentMode && !chatData?.isGroup && (
-            <button
-              type="button"
-              onClick={() => {
-                const isManual =
-                  chatData?.agentMode === 'HUMAN_TAKEOVER' ||
-                  chatData?.agentMode === 'WAITING_TECH';
-                onChangeAgentMode(isManual ? 'AI_ACTIVE' : 'HUMAN_TAKEOVER');
-              }}
-              title={
-                chatData?.agentMode === 'HUMAN_TAKEOVER' || chatData?.agentMode === 'WAITING_TECH'
-                  ? 'Klik untuk menyalakan Agent AI pada chat ini'
-                  : 'Klik untuk mematikan Agent AI pada chat ini (dijawab manual)'
-              }
-              className={`h-7 px-2.5 border rounded-md inline-flex items-center gap-1.5 text-[11.5px] font-bold transition cursor-pointer shrink-0 ${
-                chatData?.agentMode === 'HUMAN_TAKEOVER' || chatData?.agentMode === 'WAITING_TECH'
-                  ? 'border-[#B0C4CF] bg-[#F4F8FA] hover:bg-[#E8EFF3] text-[#435A68]'
-                  : 'border-[#A7E7CB] bg-[#E7F8F1] hover:bg-[#D5F3E6] text-[#0D6945]'
-              }`}
-            >
-              {chatData?.agentMode === 'HUMAN_TAKEOVER' ||
-              chatData?.agentMode === 'WAITING_TECH' ? (
-                <>
-                  <UserCheck className="w-3.5 h-3.5" />
-                  <span>AI: OFF</span>
-                </>
-              ) : (
-                <>
-                  <Bot className="w-3.5 h-3.5" />
-                  <span>AI: ON</span>
-                </>
-              )}
-            </button>
-          )}
+          {onChangeAgentMode && !chatData?.isGroup && (() => {
+            const mode = chatData?.agentMode || 'AI_ACTIVE';
+            const isManual = mode === 'HUMAN_TAKEOVER';
+            const isWaiting = mode === 'WAITING_TECH';
+            const cls = isWaiting
+              ? 'border-[#F7B4B6] bg-[#FDECEC] hover:bg-[#FBDADB] text-[#9E1F23]'
+              : isManual
+              ? 'border-[#F7D488] bg-[#FEF5E4] hover:bg-[#FCEBC6] text-[#8F5A05]'
+              : 'border-[#A7E7CB] bg-[#E7F8F1] hover:bg-[#D5F3E6] text-[#0D6945]';
+            const dot = isWaiting ? 'bg-[#9E1F23]' : isManual ? 'bg-[#C98A0B]' : 'bg-[#0D6945]';
+            const label = isWaiting ? 'Menunggu Teknis' : isManual ? 'Manual' : mode === 'STEP_BY_STEP' ? 'Panduan AI' : 'AI On';
+            return (
+              <button
+                type="button"
+                onClick={() => onChangeAgentMode(isManual || isWaiting ? 'AI_ACTIVE' : 'HUMAN_TAKEOVER')}
+                title={
+                  isManual || isWaiting
+                    ? 'Dijawab manual oleh operator. Klik untuk menyalakan Agent AI'
+                    : 'Dijawab Agent AI. Klik untuk mematikan (jawab manual)'
+                }
+                className={`h-7 px-2.5 border rounded-md inline-flex items-center gap-1.5 text-[11.5px] font-bold transition cursor-pointer shrink-0 ${cls}`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />
+                <span>{label}</span>
+              </button>
+            );
+          })()}
 
           <Select
             value={chatData?.assigneeId || ''}
             onChange={(v) => onChangeAssignee(v)}
             title="PIC Operator"
-            className="flex-1 md:flex-none md:w-[132px] h-7 px-2 border border-[#B0C4CF] rounded-md text-[11.5px] font-medium bg-white text-[#0F232E] focus:outline-none focus:border-[#00688E]"
+            className="flex-1 md:flex-none md:w-[112px] h-7 px-2 border border-[#B0C4CF] rounded-md text-[11.5px] font-medium bg-white text-[#0F232E] focus:outline-none focus:border-[#00688E]"
           >
-            <option value="">Belum Di-assign</option>
+            <option value="">Tanpa PIC</option>
             {operators.map((op) => (
               <option key={op.id} value={op.id}>
-                PIC: {op.name}
+                {op.name}
               </option>
             ))}
           </Select>
@@ -489,7 +444,7 @@ export default function InboxChatPanel({
             value={chatData?.status || 'OPEN'}
             onChange={(v) => onChangeStatus(v)}
             title="Status Percakapan"
-            className="flex-1 md:flex-none md:w-[108px] h-7 px-2 border border-[#B0C4CF] rounded-md text-[11.5px] font-medium bg-white text-[#0F232E] focus:outline-none focus:border-[#00688E]"
+            className="flex-1 md:flex-none md:w-[104px] h-7 px-2 border border-[#B0C4CF] rounded-md text-[11.5px] font-medium bg-white text-[#0F232E] focus:outline-none focus:border-[#00688E]"
           >
             <option value="OPEN">● Open</option>
             <option value="FOLLOW_UP">● Follow Up</option>
@@ -497,26 +452,51 @@ export default function InboxChatPanel({
           </Select>
 
           {onOpenTicket && !chatData?.isGroup && (
-            <button
-              type="button"
-              onClick={onOpenTicket}
-              title="Buat Tiket Eskalasi untuk chat ini"
-              aria-label="Buat Tiket Eskalasi"
-              className="h-7 px-2 border border-[#B0C4CF] bg-white hover:bg-[#F4F8FA] text-[#0F232E] rounded-md inline-flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0"
-            >
-              <Ticket className="w-3.5 h-3.5" />
-              <span className="hidden xl:inline">Tiket</span>
-            </button>
+            <div className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setMoreOpen((v) => !v)}
+                title="Aksi lainnya"
+                aria-label="Aksi lainnya"
+                aria-haspopup="menu"
+                aria-expanded={moreOpen}
+                className="h-7 w-7 border border-[#B0C4CF] bg-white hover:bg-[#F4F8FA] text-[#0F232E] rounded-md inline-flex items-center justify-center cursor-pointer"
+              >
+                <MoreHorizontal className="w-4 h-4" />
+              </button>
+              {moreOpen && (
+                <>
+                  <div className="fixed inset-0 z-30" onClick={() => setMoreOpen(false)} />
+                  <div
+                    role="menu"
+                    className="absolute right-0 top-8 z-40 w-48 bg-white border border-[#D1DEE5] rounded-md shadow-lg py-1"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreOpen(false);
+                        onOpenTicket();
+                      }}
+                      className="w-full px-3 py-1.5 text-left text-xs font-medium text-[#0F232E] hover:bg-[#ECF6FA] inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Ticket className="w-3.5 h-3.5" />
+                      Buat Tiket Eskalasi
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           )}
 
           <button
             type="button"
             onClick={onToggleInspector}
             title="Info Merchant"
-            className="h-7 px-2 border border-[#B0C4CF] bg-white hover:bg-[#F4F8FA] text-[#0F232E] rounded-md inline-flex items-center gap-1 text-xs font-semibold cursor-pointer shrink-0"
+            aria-label="Info Merchant"
+            className="h-7 w-7 border border-[#B0C4CF] bg-white hover:bg-[#F4F8FA] text-[#0F232E] rounded-md inline-flex items-center justify-center cursor-pointer shrink-0"
           >
             <PanelRight className="w-3.5 h-3.5" />
-            <span className="hidden lg:inline">Info</span>
           </button>
         </div>
       </header>
