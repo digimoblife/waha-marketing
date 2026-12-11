@@ -626,6 +626,8 @@ export const GUIDE_BOOKS: GuideBook[] = [
         keywords: [
           'inbox',
           'chat baru',
+          'outreach',
+          'tipe kontak',
           'ai on',
           'ai off',
           'auto-takeover',
@@ -638,9 +640,9 @@ export const GUIDE_BOOKS: GuideBook[] = [
         steps: [
           {
             title: 'Cara Admin Memulai Chat Duluan ke 1 User',
-            summary: 'Klik tombol biru "+ Chat Baru" di kanan atas daftar Inbox.',
+            summary: 'Klik tombol biru "+ Chat Baru", pilih Merchant atau Outreach, lalu cari kontaknya.',
             detail:
-              'Masukkan nomor WA tujuan (format 08xx atau 628xx), sistem otomatis mengecek nomor WA dan membuka ruang chat. Begitu Anda mengirim pesan manual pertama, chat otomatis berstatus AI: OFF agar bot tidak memotong. Jika ingin Rani melanjutkan setelah user membalas nanti, klik tombol "AI: OFF" di header chat untuk mengubahnya jadi "AI: ON".',
+              'Pilih database tujuan (Merchant untuk pemilik toko, Outreach untuk calon seller), lalu ketik minimal 3 huruf nama atau nomor (08xx/628xx). Klik kontak di daftar hasil untuk membuka ruang chat; data kontak tidak diubah. Nomor yang belum ada ditambahkan dulu lewat Database Merchant atau Database Outreach. Begitu Anda mengirim pesan manual pertama, chat otomatis berstatus AI: OFF agar bot tidak memotong. Jika ingin Rani melanjutkan setelah user membalas nanti, klik tombol "AI: OFF" di header chat untuk mengubahnya jadi "AI: ON".',
             actionHref: '/inbox',
             actionLabel: 'Buka Inbox',
           },
@@ -741,14 +743,16 @@ export const GUIDE_BOOKS: GuideBook[] = [
       },
       {
         id: 'panduan-issues-merchants-templates',
-        badge: 'Menu 3–5 • /issues, /merchants, /templates',
-        title: 'Tiket Eskalasi, Database Merchant & Template Pesan',
+        badge: 'Menu 3–6 • /issues, /merchants, /outreach, /templates',
+        title: 'Tiket Eskalasi, Database Merchant & Outreach, Template Pesan',
         lead:
           'Tiga menu pendukung operasional harian untuk mengelola eskalasi teknis, merapikan data kontak seller, dan mempercepat balasan manual tim.',
         keywords: [
           'issues',
           'tiket eskalasi',
           'merchants',
+          'outreach',
+          'calon seller',
           'import excel',
           'csv',
           'templates',
@@ -765,7 +769,14 @@ export const GUIDE_BOOKS: GuideBook[] = [
           {
             question: 'Database Merchant (/merchants) — Bagaimana cara import & sinkronisasi kontak?',
             answer:
-              'Anda dapat mengunggah daftar seller massal memakai file Excel (.xlsx) atau CSV, melakukan sinkronisasi kontak langsung dari akun WhatsApp, memvalidasi nomor aktif WA, serta mengelompokkan merchant berdasarkan kategori bisnis, tahap onboarding, dan label/tags.',
+              'Anda dapat mengunggah daftar seller massal memakai file Excel (.xlsx) atau CSV, melakukan sinkronisasi kontak langsung dari akun WhatsApp, memvalidasi nomor aktif WA, serta mengelompokkan merchant berdasarkan kategori bisnis, tahap onboarding, dan label/tags. Nomor hasil Sync WA atau yang chat duluan masuk tipe "Belum dikenal": ubah dropdown Tipe ke "Belum dikenal" untuk menjadikannya Outreach atau Merchant (wajib isi Nama Toko).',
+          },
+          {
+            question: 'Database Outreach (/outreach) — Apa bedanya dengan Database Merchant?',
+            answer:
+              'Database Outreach berisi calon seller yang belum punya toko di Lapaq, terpisah dari merchant agar broadcast dan Inbox tidak tercampur. Import CSV/Excel (kolom Nama, Nomor HP, Minat, Sumber, Tag, Catatan), saring per Status (Baru, Sudah Dihubungi, Tertarik, Tidak Lanjut) dan Sumber, lalu "Broadcast ke Terpilih" dengan variabel {nama} dan {minat}. Status naik otomatis ke "Sudah Dihubungi" setelah broadcast terkirim. Begitu calon seller mendaftar, klik "Jadikan Merchant" dan isi Nama Toko; riwayat chat tetap utuh.',
+            example:
+              'Keamanan: Agentic CS tidak pernah memverifikasi kontak Outreach sebagai pemilik toko dan hanya membahas info pendaftaran seller.',
           },
           {
             question: 'Template Pesan (/templates) — Bagaimana memakai variabel otomatis?',
@@ -776,6 +787,7 @@ export const GUIDE_BOOKS: GuideBook[] = [
         quickLinks: [
           { label: 'Buka Tiket Eskalasi', href: '/issues' },
           { label: 'Buka Database Merchant', href: '/merchants' },
+          { label: 'Buka Database Outreach', href: '/outreach' },
           { label: 'Buka Template Pesan', href: '/templates' },
         ],
       },

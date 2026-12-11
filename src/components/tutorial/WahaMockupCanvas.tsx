@@ -19,7 +19,9 @@ import {
   Sparkles,
   Store,
   Ticket,
+  UserPlus,
   Users,
+  X,
 } from 'lucide-react';
 import type { TutorialStep } from '@/lib/tutorials-data';
 
@@ -503,6 +505,25 @@ export default function WahaMockupCanvas({
                 <span className="px-1.5 py-0.5 rounded bg-[#FEF5E4] text-[#8F5A05]">Bantuan (1)</span>
               </div>
 
+              {s.typeRow && (
+                <div
+                  {...hitProps('inbox-type-filter')}
+                  className={`flex items-center gap-1 text-[9.5px] font-semibold ${hi('inbox-type-filter')}`}
+                >
+                  <span className="text-[#809AA8] font-normal">Tipe:</span>
+                  {['Semua', 'Merchant', 'Outreach'].map((t) => (
+                    <span
+                      key={t}
+                      className={`px-1.5 py-0.5 rounded ${
+                        (s.typeFilter || 'Semua') === t ? 'bg-[#0F232E] text-white' : 'text-[#5C7685]'
+                      }`}
+                    >
+                      {t}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {s.filtersOpen && (
                 <div
                   {...hitProps('inbox-bulk-ai')}
@@ -526,9 +547,28 @@ export default function WahaMockupCanvas({
             </div>
 
             <div className="divide-y divide-[#E8EFF3]">
+              {s.leadChat && (
+                <div
+                  {...hitProps('inbox-lead-item')}
+                  className={`p-2 bg-[#ECF6FA] border-l-2 border-[#00688E] ${hi('inbox-lead-item')}`}
+                >
+                  <div className="font-bold text-[11px] flex items-center justify-between">
+                    <span>Bu Sari</span>
+                    <span className="text-[9px] text-[#5C7685]">10:05</span>
+                  </div>
+                  <div className="text-[9.5px] text-[#5C7685] truncate flex items-center gap-1">
+                    <span className="px-1 rounded bg-[#ECF6FA] border border-[#A7D6E7] text-[#00688E] text-[8.5px] font-bold">
+                      Outreach
+                    </span>
+                    <span>Kuliner</span>
+                  </div>
+                </div>
+              )}
+              {s.typeFilter !== 'Outreach' && (
+              <>
               <div
                 {...hitProps('inbox-chat-item')}
-                className={`p-2 bg-[#ECF6FA] border-l-2 border-[#00688E] ${hi('inbox-chat-item')}`}
+                className={`p-2 ${s.leadChat ? '' : 'bg-[#ECF6FA] border-l-2 border-[#00688E]'} ${hi('inbox-chat-item')}`}
               >
                 <div className="font-bold text-[11px] flex items-center justify-between">
                   <span>Kopi Nusantara</span>
@@ -542,15 +582,24 @@ export default function WahaMockupCanvas({
                 <div className="font-semibold text-[11px]">Butik Melati</div>
                 <div className="text-[9.5px] text-[#809AA8] truncate">Sudah bisa kak makasih</div>
               </div>
+              </>
+              )}
             </div>
           </div>
 
           {/* Chat Canvas + optional Inspector */}
-          <div className={`grid ${s.inspectorOpen ? 'grid-cols-[1fr_145px]' : 'grid-cols-1'}`}>
+          <div className={`grid ${s.inspectorOpen ? 'grid-cols-[1fr_150px]' : 'grid-cols-1'}`}>
             <div className="flex flex-col bg-[#F4F8FA]">
               {/* Chat Header */}
               <div className="h-10 px-3 bg-white border-b border-[#D1DEE5] flex items-center justify-between gap-1.5">
-                <div className="font-bold text-[11.5px] truncate">Kopi Nusantara</div>
+                <div className="min-w-0">
+                  <div className="font-bold text-[11.5px] truncate">{s.leadChat ? 'Bu Sari' : 'Kopi Nusantara'}</div>
+                  {s.leadChat && (
+                    <div className="text-[9px] text-[#5C7685] truncate">
+                      Outreach · {s.leadStatus === 'INTERESTED' ? 'Tertarik' : 'Sudah Dihubungi'} · Kuliner
+                    </div>
+                  )}
+                </div>
                 <div className="flex items-center gap-1 shrink-0">
                   <div
                     {...hitProps('header-ticket-btn')}
@@ -594,7 +643,9 @@ export default function WahaMockupCanvas({
               {/* Chat Messages */}
               <div className="flex-1 p-3 space-y-2">
                 <div className="max-w-[78%] rounded-xl rounded-tl-sm bg-white border border-[#D1DEE5] px-3 py-2">
-                  Halo kak, saya belum bisa login ke dashboard toko
+                  {s.leadChat
+                    ? 'Kak, kalau mau buka toko online di Lapaq daftarnya gimana ya?'
+                    : 'Halo kak, saya belum bisa login ke dashboard toko'}
                 </div>
                 {(s.sentManual || s.replyQuoted) && (
                   <div
@@ -649,7 +700,31 @@ export default function WahaMockupCanvas({
               </div>
             </div>
 
-            {s.inspectorOpen && (
+            {s.inspectorOpen && s.leadChat && (
+              <div className="bg-white border-l border-[#D1DEE5] p-2.5 space-y-2.5">
+                <div className="font-bold text-[11px]">Profil Outreach</div>
+                <div
+                  {...hitProps('inspector-lead-status')}
+                  className={`p-2 rounded bg-[#F4F8FA] border border-[#D1DEE5] space-y-1 ${hi('inspector-lead-status')}`}
+                >
+                  <div className="font-semibold text-[10px]">Status Outreach</div>
+                  <div className="h-6 px-1.5 rounded border border-[#B0C4CF] bg-white text-[9.5px] font-semibold flex items-center">
+                    {s.leadStatus === 'INTERESTED' ? 'Tertarik' : 'Sudah Dihubungi'}
+                  </div>
+                  <div className="text-[9px] text-[#5C7685]">Sumber: Expo UMKM · Minat: Kuliner</div>
+                </div>
+                <div
+                  {...hitProps('inspector-convert-btn')}
+                  className={`h-6 px-1.5 rounded border border-[#00688E] text-[#00688E] bg-white text-[9.5px] font-bold flex items-center justify-center text-center ${hi(
+                    'inspector-convert-btn'
+                  )}`}
+                >
+                  Sudah Daftar → Jadikan Merchant
+                </div>
+              </div>
+            )}
+
+            {s.inspectorOpen && !s.leadChat && (
               <div className="bg-white border-l border-[#D1DEE5] p-2.5 space-y-2.5">
                 <div className="font-bold text-[11px]">Info Merchant</div>
                 <div className="flex flex-wrap gap-1">
@@ -678,21 +753,78 @@ export default function WahaMockupCanvas({
           </div>
 
           {/* Overlays: New Chat / Escalation Ticket Modal */}
-          {s.modal === 'new-chat' && (
+          {(s.modal === 'new-chat-type' || s.modal === 'new-chat-search') && (
             <div className="absolute inset-0 bg-black/30 flex items-center justify-center p-4">
-              <div className="w-full max-w-[260px] rounded-xl bg-white border border-[#B0C4CF] shadow-xl p-3.5 space-y-2.5">
-                <div className="font-bold text-[12px]">Mulai Chat Baru</div>
-                <div className="h-8 px-2.5 rounded border border-[#00688E] bg-[#F9FCFD] flex items-center font-mono">
-                  081234567890
+              <div className="w-full max-w-[290px] rounded-xl bg-white border border-[#B0C4CF] shadow-xl overflow-hidden">
+                <div className="px-3 py-2 border-b border-[#D1DEE5] flex items-center justify-between">
+                  <span className="font-bold text-[12px]">
+                    {s.modal === 'new-chat-type' ? 'Mulai Obrolan Baru' : `‹ Mulai Obrolan · ${s.pickType || 'Outreach'}`}
+                  </span>
+                  <X className="w-3.5 h-3.5 text-[#5C7685]" />
                 </div>
-                <div
-                  {...hitProps('new-chat-submit')}
-                  className={`h-7 rounded bg-[#00688E] text-white font-semibold flex items-center justify-center ${hi(
-                    'new-chat-submit'
-                  )}`}
-                >
-                  Mulai Chat
-                </div>
+                {s.modal === 'new-chat-type' ? (
+                  <div className="p-3 space-y-2">
+                    <div className="text-[10px] text-[#5C7685]">Pilih database kontak yang ingin dihubungi.</div>
+                    <div className="grid grid-cols-2 gap-2">
+                      {[
+                        { id: 'new-chat-type-merchant', label: 'Merchant', Icon: Store, desc: 'Pemilik toko terdaftar' },
+                        { id: 'new-chat-type-outreach', label: 'Outreach', Icon: UserPlus, desc: 'Calon seller, belum punya toko' },
+                      ].map(({ id, label, Icon, desc }) => (
+                        <div
+                          key={id}
+                          {...hitProps(id)}
+                          className={`p-2 rounded-lg border border-[#D1DEE5] bg-white space-y-1 ${hi(id)}`}
+                        >
+                          <Icon className="w-4 h-4 text-[#00688E]" />
+                          <div className="font-bold text-[11px]">{label}</div>
+                          <div className="text-[9px] text-[#5C7685] leading-snug">{desc}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-3 space-y-2">
+                    <div
+                      {...hitProps('new-chat-search-input')}
+                      className={`h-7 px-2 rounded border border-[#00688E] bg-[#F9FCFD] flex items-center gap-1 text-[10.5px] ${hi(
+                        'new-chat-search-input'
+                      )}`}
+                    >
+                      <Search className="w-3 h-3 text-[#809AA8]" />
+                      <span>{s.query || <span className="text-[#809AA8]">Cari nama atau nomor...</span>}</span>
+                    </div>
+                    <div className="rounded border border-[#D1DEE5] divide-y divide-[#E8EFF3]">
+                      {s.query ? (
+                        <>
+                          <div
+                            {...hitProps('new-chat-result')}
+                            className={`px-2 py-1.5 flex items-center justify-between gap-1 ${hi('new-chat-result')}`}
+                          >
+                            <div>
+                              <div className="font-semibold text-[10.5px]">
+                                Bu Sari <span className="font-normal text-[#5C7685]">· Kuliner</span>
+                              </div>
+                              <div className="font-mono text-[9.5px] text-[#5C7685]">+62 812-7788-1234</div>
+                            </div>
+                            <span className="px-1 py-0.5 rounded border bg-[#ECF6FA] border-[#A7D6E7] text-[#00688E] text-[8.5px] font-semibold">
+                              Sudah Dihubungi
+                            </span>
+                          </div>
+                          <div className="px-2 py-1.5">
+                            <div className="font-semibold text-[10.5px]">
+                              Sarah Wijaya <span className="font-normal text-[#5C7685]">· Fashion</span>
+                            </div>
+                            <div className="font-mono text-[9.5px] text-[#5C7685]">+62 857-1100-2233</div>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="py-4 text-center text-[9.5px] text-[#809AA8]">
+                          Ketik minimal 3 huruf atau angka untuk mencari.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
@@ -847,6 +979,53 @@ export default function WahaMockupCanvas({
                   Import Excel / CSV
                 </div>
               </div>
+              <div className="flex items-center gap-2">
+                <div className="flex-1 h-7 px-2 rounded border border-[#D1DEE5] bg-white text-[10px] text-[#809AA8] flex items-center gap-1">
+                  <Search className="w-3 h-3" />
+                  <span>Cari nama toko, nomor...</span>
+                </div>
+                <div
+                  {...hitProps('merchants-type-select')}
+                  className={`h-7 px-2 rounded border border-[#B0C4CF] bg-white text-[10px] font-semibold flex items-center ${hi(
+                    'merchants-type-select'
+                  )}`}
+                >
+                  Tipe: {s.typeView === 'UNKNOWN' ? 'Belum dikenal' : 'Merchant'} ▾
+                </div>
+              </div>
+              {s.typeView === 'UNKNOWN' ? (
+                <div className="rounded-lg bg-white border border-[#D1DEE5] divide-y divide-[#E8EFF3]">
+                  {[
+                    { nama: 'Pak Budi', hp: '+62 813-5566-7788' },
+                    { nama: 'Rina (dari Sync WA)', hp: '+62 878-9900-1122' },
+                  ].map((r, i) => (
+                    <div key={r.nama} className="px-3 py-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <div className="font-bold">{r.nama}</div>
+                        <div className="font-mono text-[10px] text-[#5C7685]">{r.hp}</div>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <div
+                          {...(i === 0 ? hitProps('merchants-make-outreach') : {})}
+                          className={`h-6 px-2 rounded border border-[#D1DEE5] bg-white text-[#435A68] font-semibold flex items-center ${
+                            i === 0 ? hi('merchants-make-outreach') : ''
+                          }`}
+                        >
+                          {i === 0 && s.classified ? '✓ Pindah ke Outreach' : 'Jadikan Outreach'}
+                        </div>
+                        <div
+                          {...(i === 0 ? hitProps('merchants-make-merchant') : {})}
+                          className={`h-6 px-2 rounded bg-[#ECF6FA] text-[#00688E] font-semibold flex items-center ${
+                            i === 0 ? hi('merchants-make-merchant') : ''
+                          }`}
+                        >
+                          Jadikan Merchant
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
               <div
                 {...hitProps('merchants-table')}
                 className={`rounded-lg bg-white border border-[#D1DEE5] divide-y divide-[#E8EFF3] ${hi(
@@ -878,6 +1057,141 @@ export default function WahaMockupCanvas({
                   </div>
                 ))}
               </div>
+              )}
+            </>
+          ) : s.view === 'outreach' ? (
+            <>
+              <div className="flex items-center justify-between gap-2">
+                <div className="font-bold text-[13px] flex items-center gap-1.5">
+                  <UserPlus className="w-4 h-4 text-[#00688E]" />
+                  <span>Database Outreach</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <div className="h-7 px-2.5 rounded border border-[#B0C4CF] bg-white text-[#0F232E] font-semibold flex items-center">
+                    + Tambah
+                  </div>
+                  <div
+                    {...hitProps('outreach-import-btn')}
+                    className={`h-7 px-3 rounded bg-[#00688E] text-white font-semibold flex items-center ${hi(
+                      'outreach-import-btn'
+                    )}`}
+                  >
+                    Import CSV / Excel
+                  </div>
+                </div>
+              </div>
+              <div
+                {...hitProps('outreach-filters')}
+                className={`flex items-center gap-1.5 text-[10px] ${hi('outreach-filters')}`}
+              >
+                <div className="flex-1 h-7 px-2 rounded border border-[#D1DEE5] bg-white text-[#809AA8] flex items-center gap-1">
+                  <Search className="w-3 h-3" />
+                  <span>Cari nama, nomor...</span>
+                </div>
+                <div className="h-7 px-2 rounded border border-[#B0C4CF] bg-white font-semibold flex items-center">
+                  Status: {s.statusFilter || 'Semua'} ▾
+                </div>
+                <div className="h-7 px-2 rounded border border-[#B0C4CF] bg-white font-semibold flex items-center">
+                  Sumber: {s.sourceFilter || 'Semua'} ▾
+                </div>
+              </div>
+              {s.selected && (
+                <div className="px-3 py-1.5 rounded-lg bg-[#ECF6FA] border border-[#A7D6E7] flex items-center justify-between gap-2">
+                  <span className="font-semibold text-[#00688E]">3 kontak outreach dipilih</span>
+                  <div className="flex items-center gap-1.5">
+                    <div
+                      {...hitProps('outreach-bulk-status')}
+                      className={`h-6 px-2 rounded border border-[#B0C4CF] bg-white font-semibold flex items-center ${hi(
+                        'outreach-bulk-status'
+                      )}`}
+                    >
+                      Ubah Status... ▾
+                    </div>
+                    <div
+                      {...hitProps('outreach-broadcast-btn')}
+                      className={`h-6 px-2 rounded bg-[#00688E] text-white font-semibold flex items-center ${hi(
+                        'outreach-broadcast-btn'
+                      )}`}
+                    >
+                      Broadcast ke Terpilih
+                    </div>
+                  </div>
+                </div>
+              )}
+              <div
+                {...hitProps('outreach-table')}
+                className={`rounded-lg bg-white border border-[#D1DEE5] divide-y divide-[#E8EFF3] ${hi('outreach-table')}`}
+              >
+                {[
+                  { nama: 'Bu Sari', minat: 'Kuliner', hp: '+62 812-7788-1234', status: 'Baru', cls: 'bg-[#F4F8FA] text-[#435A68] border-[#D1DEE5]', src: 'Expo UMKM' },
+                  { nama: 'Sarah Wijaya', minat: 'Fashion', hp: '+62 857-1100-2233', status: 'Tertarik', cls: 'bg-[#E7F8F1] text-[#0D6945] border-[#A7E7CB]', src: 'Expo UMKM' },
+                  { nama: 'Pak Dodi', minat: 'Kerajinan', hp: '+62 821-3344-5566', status: 'Sudah Dihubungi', cls: 'bg-[#ECF6FA] text-[#00688E] border-[#A7D6E7]', src: 'Referral' },
+                ].map((r, i) => (
+                  <div key={r.nama} className="px-3 py-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="text-[11px]">{s.selected ? '☑' : '☐'}</span>
+                      <div className="min-w-0">
+                        <div className="font-bold truncate">
+                          {r.nama} <span className="font-normal text-[#5C7685]">· {r.minat}</span>
+                        </div>
+                        <div className="font-mono text-[10px] text-[#5C7685]">{r.hp}</div>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className={`px-1.5 py-0.5 rounded border text-[9.5px] font-semibold ${r.cls}`}>{r.status}</span>
+                      <span className="text-[9.5px] text-[#5C7685] hidden sm:inline">{r.src}</span>
+                      <div
+                        {...(i === 1 ? hitProps('outreach-convert-btn') : {})}
+                        className={`h-6 px-2 rounded bg-[#ECF6FA] text-[#00688E] font-semibold flex items-center ${
+                          i === 1 ? hi('outreach-convert-btn') : ''
+                        }`}
+                      >
+                        Jadikan Merchant
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {s.convertOpen && (
+                <div className="absolute inset-0 bg-black/30 flex items-center justify-center p-4">
+                  <div className="w-full max-w-[270px] rounded-xl bg-white border border-[#B0C4CF] shadow-xl p-3.5 space-y-2">
+                    <div className="font-bold text-[12px]">Jadikan Merchant</div>
+                    <div className="text-[10px] text-[#5C7685]">Sarah Wijaya sudah daftar di Lapaq.</div>
+                    <div className="h-7 px-2 rounded border border-[#00688E] bg-[#F9FCFD] flex items-center text-[10.5px]">
+                      Nama Toko: Sarah Butik
+                    </div>
+                    <div
+                      {...hitProps('convert-save-btn')}
+                      className={`h-7 rounded bg-[#00688E] text-white font-semibold flex items-center justify-center ${hi(
+                        'convert-save-btn'
+                      )}`}
+                    >
+                      Simpan sebagai Merchant
+                    </div>
+                  </div>
+                </div>
+              )}
+              {s.importOpen && (
+                <div className="absolute inset-0 bg-black/30 flex items-center justify-center p-4">
+                  <div className="w-full max-w-[290px] rounded-xl bg-white border border-[#B0C4CF] shadow-xl p-3.5 space-y-2">
+                    <div className="font-bold text-[12px]">Import Database Outreach (CSV / Excel)</div>
+                    <div className="p-2 rounded bg-[#F4F8FA] border border-[#D1DEE5] text-[9.5px] font-mono">
+                      Nama, Nomor HP, Minat, Sumber, Tag, Catatan
+                    </div>
+                    <div className="h-7 px-2 rounded border border-[#00688E] bg-[#F9FCFD] flex items-center text-[10.5px]">
+                      Sumber Outreach: Expo UMKM Des 2026
+                    </div>
+                    <div
+                      {...hitProps('outreach-import-submit')}
+                      className={`h-7 rounded bg-[#00688E] text-white font-semibold flex items-center justify-center ${hi(
+                        'outreach-import-submit'
+                      )}`}
+                    >
+                      Import Kontak
+                    </div>
+                  </div>
+                </div>
+              )}
             </>
           ) : s.view === 'templates' ? (
             <>
@@ -940,12 +1254,36 @@ export default function WahaMockupCanvas({
                 {s.view === 'broadcast-manual' ? (
                   <>
                     <div
+                      {...hitProps('broadcast-audience-tabs')}
+                      className={`flex gap-1 p-0.5 bg-[#F4F8FA] border border-[#E8EFF3] rounded text-[10px] font-semibold ${hi(
+                        'broadcast-audience-tabs'
+                      )}`}
+                    >
+                      {['Merchant', 'Outreach'].map((t) => {
+                        const active = (s.audience === 'LEAD' ? 'Outreach' : 'Merchant') === t;
+                        return (
+                          <span
+                            key={t}
+                            className={`flex-1 h-6 rounded flex items-center justify-center ${
+                              active ? 'bg-white text-[#0F232E] shadow-sm border border-[#D1DEE5]' : 'text-[#5C7685]'
+                            }`}
+                          >
+                            {t}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <div
                       {...hitProps('broadcast-name-input')}
                       className={`h-7 px-2.5 rounded border border-[#B0C4CF] bg-[#F9FCFD] flex items-center text-[10px] font-semibold text-[#0F232E] ${hi(
                         'broadcast-name-input'
                       )}`}
                     >
-                      {s.nameFilled ? 'Promo Merchant Kuliner Nov' : 'Nama Campaign...'}
+                      {s.nameFilled
+                        ? s.audience === 'LEAD'
+                          ? 'Ajakan Buka Toko Online'
+                          : 'Promo Merchant Kuliner Nov'
+                        : 'Nama Campaign...'}
                     </div>
 
                     <div
@@ -954,12 +1292,25 @@ export default function WahaMockupCanvas({
                         'broadcast-category-filter'
                       )}`}
                     >
-                      <div className="px-2 py-1 rounded border border-[#D1DEE5] bg-[#F4F8FA] font-semibold">
-                        Kategori: {s.filtered ? 'Kuliner' : 'Semua'}
-                      </div>
-                      <div className="px-2 py-1 rounded border border-[#D1DEE5] bg-[#F4F8FA] font-semibold">
-                        WA: Hanya Aktif WA
-                      </div>
+                      {s.audience === 'LEAD' ? (
+                        <>
+                          <div className="px-2 py-1 rounded border border-[#D1DEE5] bg-[#F4F8FA] font-semibold">
+                            Status: {s.filtered ? 'Baru' : 'Kecuali Tidak Lanjut'}
+                          </div>
+                          <div className="px-2 py-1 rounded border border-[#D1DEE5] bg-[#F4F8FA] font-semibold">
+                            Sumber: {s.filtered ? 'Expo UMKM' : 'Semua'}
+                          </div>
+                        </>
+                      ) : (
+                        <>
+                          <div className="px-2 py-1 rounded border border-[#D1DEE5] bg-[#F4F8FA] font-semibold">
+                            Kategori: {s.filtered ? 'Kuliner' : 'Semua'}
+                          </div>
+                          <div className="px-2 py-1 rounded border border-[#D1DEE5] bg-[#F4F8FA] font-semibold">
+                            WA: Hanya Aktif WA
+                          </div>
+                        </>
+                      )}
                     </div>
 
                     <div
@@ -969,7 +1320,11 @@ export default function WahaMockupCanvas({
                       )}`}
                     >
                       {s.picked
-                        ? '☑ 8 seller terpilih (+ 1 nomor manual 0812xxx)'
+                        ? s.audience === 'LEAD'
+                          ? '☑ 3 kontak outreach terpilih (dari Database Outreach)'
+                          : '☑ 8 seller terpilih (+ 1 nomor manual 0812xxx)'
+                        : s.audience === 'LEAD'
+                        ? 'Pilih kontak outreach...'
                         : 'Pilih seller / tambah nomor manual...'}
                     </div>
 
@@ -980,7 +1335,9 @@ export default function WahaMockupCanvas({
                       )}`}
                     >
                       {s.drafted
-                        ? 'Halo Kak {nama} dari {nama_toko}, ada promo fitur baru di Lapaq!'
+                        ? s.audience === 'LEAD'
+                          ? 'Halo Kak {nama}, usaha {minat}-nya bisa punya toko online gratis di Lapaq!'
+                          : 'Halo Kak {nama} dari {nama_toko}, ada promo fitur baru di Lapaq!'
                         : 'Pilih Template atau tulis pesan manual...'}
                     </div>
                   </>
