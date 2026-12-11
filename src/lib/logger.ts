@@ -10,7 +10,8 @@ export type LogType =
   | 'AGENT'
   | 'SECURITY_WARNING'
   | 'ERROR'
-  | 'CHAT_CLEARED';
+  | 'CHAT_CLEARED'
+  | 'CONTACT_UPDATED';
 
 export type LogStatus = 'SUCCESS' | 'ERROR' | 'WARNING';
 

@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { getWorkspaceSettings } from '@/lib/settings';
 import { sanitizePhone } from '@/lib/phone';
 import { resolveCallerVerification, sanitizeKnowledgeText, type CallerAccessLevel } from './knowledge-sanitizer';
+import { canBeVerifiedOwner } from '@/lib/contact-type';
 import { getEffectiveInternalCsApiKey } from './secrets';
 
 export interface MerchantDiagnosticResult {
@@ -121,7 +122,8 @@ async function buildStandaloneDiagnostic(
       })
     : null;
 
-  if (!contact) {
+  // Prospek belum punya toko: tidak ada data toko yang boleh dibuka.
+  if (!contact || !canBeVerifiedOwner(contact)) {
     return {
       source: 'STANDALONE_LOCAL',
       callerAccessLevel: 'UNVERIFIED_CALLER',

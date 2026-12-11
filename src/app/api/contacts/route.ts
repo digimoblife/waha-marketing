@@ -3,6 +3,14 @@ import { prisma } from '@/lib/prisma';
 import { sanitizePhone, phoneToJid, normalizeJid, jidToPhone } from '@/lib/phone';
 import { waha } from '@/lib/waha';
 import { createLog } from '@/lib/logger';
+import {
+  CONTACT_TYPE_LABEL,
+  contactTypeWhere,
+  effectiveContactType,
+  parseContactType,
+  parseLeadStatus,
+  resolveContactTypeChange,
+} from '@/lib/contact-type';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,8 +22,14 @@ export async function GET(req: NextRequest) {
     const tag = searchParams.get('tag') || '';
     const category = searchParams.get('category') || '';
     const isMerchant = searchParams.get('isMerchant') === 'true';
+    const type = parseContactType(searchParams.get('type'));
+    const leadStatus = parseLeadStatus(searchParams.get('leadStatus'));
 
     const where: any = {};
+    const and: any[] = [];
+    if (type) and.push(contactTypeWhere(type));
+    if (leadStatus) and.push({ leadStatus });
+    if (and.length) where.AND = and;
     if (search) {
       where.OR = [
         { name: { contains: search } },
@@ -25,6 +39,7 @@ export async function GET(req: NextRequest) {
         { businessCategory: { contains: search } },
         { address: { contains: search } },
         { email: { contains: search } },
+        { leadSource: { contains: search } },
       ];
     }
     if (tag) {
@@ -115,12 +130,30 @@ export async function POST(req: NextRequest) {
 
     const jid = phoneToJid(phone);
 
+    const existingContact = await prisma.contact.findUnique({ where: { jid } });
+    const typeChange = resolveContactTypeChange(existingContact, {
+      // Kontak baru dengan Nama Toko otomatis MERCHANT; tanpa itu tetap UNKNOWN kecuali diminta.
+      contactType:
+        body.contactType !== undefined
+          ? body.contactType
+          : !existingContact && storeName
+          ? 'MERCHANT'
+          : undefined,
+      leadStatus: body.leadStatus,
+      leadSource: body.leadSource,
+      storeName,
+    });
+    if (!typeChange.ok) {
+      return NextResponse.json({ error: typeChange.error }, { status: 400 });
+    }
+
     // Check if number exists on WhatsApp via WAHA
     const check = await waha.checkNumberExists(phone);
 
     const contact = await prisma.contact.upsert({
       where: { jid },
       create: {
+        ...typeChange.data,
         phone,
         jid,
         name: name || storeName || phone,
@@ -143,6 +176,7 @@ export async function POST(req: NextRequest) {
         tags: tags || undefined,
         notes: notes || undefined,
         isWAUser: check.exists,
+        ...typeChange.data,
       },
     });
 
@@ -185,6 +219,17 @@ export async function PATCH(req: NextRequest) {
       },
     });
 
+    const typeChange = resolveContactTypeChange(contact, {
+      contactType: body.contactType,
+      leadStatus: body.leadStatus,
+      leadSource: body.leadSource,
+      storeName,
+    });
+    if (!typeChange.ok) {
+      return NextResponse.json({ error: typeChange.error }, { status: 400 });
+    }
+    const previousType = effectiveContactType(contact);
+
     if (contact) {
       contact = await prisma.contact.update({
         where: { id: contact.id },
@@ -198,6 +243,7 @@ export async function PATCH(req: NextRequest) {
           email: email !== undefined ? email : undefined,
           accountCreatedAt: accountCreatedAt !== undefined ? accountCreatedAt : undefined,
           address: address !== undefined ? address : undefined,
+          ...typeChange.data,
         },
       });
     } else if (!jid.endsWith('@g.us') && phone) {
@@ -216,8 +262,17 @@ export async function PATCH(req: NextRequest) {
           accountCreatedAt: accountCreatedAt || null,
           address: address || null,
           isWAUser: true,
+          ...typeChange.data,
         },
       });
+    }
+
+    if (contact && typeChange.data.contactType && typeChange.data.contactType !== previousType) {
+      await createLog(
+        'CONTACT_UPDATED',
+        'SUCCESS',
+        `Kontak ${contact.storeName || contact.name || contact.phone} diubah dari ${CONTACT_TYPE_LABEL[previousType]} menjadi ${CONTACT_TYPE_LABEL[typeChange.data.contactType]}`
+      );
     }
 
     // Always link the chat to this contact so contact edits (tags, store name) show up in the Inbox

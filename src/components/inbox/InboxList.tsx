@@ -5,6 +5,22 @@ import { Search, Plus, Clock, MessageSquare, Bot, UserCheck, SlidersHorizontal }
 import { formatDisplayPhone } from '@/lib/phone';
 import Select from '@/components/ui/Select';
 import { agentHelpLabel } from '@/lib/agent/help-labels';
+import { CONTACT_TYPE_LABEL, effectiveContactType, type ContactType } from '@/lib/contact-type';
+
+export type TypeFilter = 'ALL' | ContactType;
+
+const TYPE_FILTERS: Array<{ key: TypeFilter; label: string }> = [
+  { key: 'ALL', label: 'Semua' },
+  { key: 'MERCHANT', label: 'Merchant' },
+  { key: 'LEAD', label: 'Prospek' },
+  { key: 'UNKNOWN', label: 'Belum dikenal' },
+];
+
+// Chip tipe kontak di baris chat. Merchant tidak diberi chip: baris itu sudah menampilkan nama toko.
+const TYPE_CHIP: Record<'LEAD' | 'UNKNOWN', string> = {
+  LEAD: 'bg-[#ECF6FA] text-[#00688E] border-[#A7D6E7]',
+  UNKNOWN: 'bg-[#F4F8FA] text-[#5C7685] border-[#B0C4CF] border-dashed',
+};
 
 export type QuickFilter = 'all' | 'unread' | 'ai_on' | 'ai_off' | 'waiting_tech' | 'mine' | 'reminder' | 'agent_help';
 
@@ -20,6 +36,8 @@ interface InboxListProps {
   setStatusFilter: (s: string) => void;
   quickFilter: QuickFilter;
   setQuickFilter: (f: QuickFilter) => void;
+  typeFilter: TypeFilter;
+  setTypeFilter: (f: TypeFilter) => void;
   currentUserId?: string;
   botSwitch?: 'OFF' | 'ON_ALWAYS' | 'ON_OUTSIDE_HOURS';
   availabilityNotice?: string | null;
@@ -86,6 +104,8 @@ export default function InboxList({
   setStatusFilter,
   quickFilter,
   setQuickFilter,
+  typeFilter,
+  setTypeFilter,
   currentUserId,
   botSwitch = 'OFF',
   availabilityNotice = null,
@@ -110,6 +130,9 @@ export default function InboxList({
       return false;
     }
     if (statusFilter !== 'ALL' && (c.status || 'OPEN') !== statusFilter) {
+      return false;
+    }
+    if (typeFilter !== 'ALL' && (c.isGroup || effectiveContactType(c.contact) !== typeFilter)) {
       return false;
     }
     if (quickFilter === 'agent_help' && !c.agentHelpReason) return false;
@@ -256,6 +279,26 @@ export default function InboxList({
           )}
         </div>
 
+        {/* Contact type filter: Merchant / Prospek / Belum dikenal */}
+        <div role="group" aria-label="Filter tipe kontak" className="flex items-center gap-1 overflow-x-auto">
+          <span className="text-[11px] font-semibold text-[#5C7685] pr-0.5 shrink-0">Tipe:</span>
+          {TYPE_FILTERS.map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              aria-pressed={typeFilter === f.key}
+              onClick={() => setTypeFilter(f.key)}
+              className={`px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap transition cursor-pointer ${
+                typeFilter === f.key
+                  ? 'bg-[#0F232E] text-white'
+                  : 'text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E]'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+
         {/* On-demand Advanced Filter & Bulk AI Drawer */}
         {filtersOpen && (
           <div className="pt-2 border-t border-[#E8EFF3] space-y-2">
@@ -338,6 +381,8 @@ export default function InboxList({
             const displayName =
               c.contact?.name || c.name || formatDisplayPhone(c.id.replace(/@.+$/, ''));
             const storeName = c.contact?.storeName || '';
+            const contactType = c.isGroup ? null : effectiveContactType(c.contact);
+            const typeChip = contactType === 'LEAD' || contactType === 'UNKNOWN' ? contactType : null;
             const initials = (storeName || displayName || 'WA')
               .split(/\s+/)
               .map((p: string) => p[0])
@@ -388,8 +433,21 @@ export default function InboxList({
 
                   {/* Store name + Explicit Status & PIC badges */}
                   <div className="flex items-center justify-between gap-1.5 mt-0.5">
-                    <span className="text-[11px] text-[#5C7685] truncate">
-                      {storeName || (c.contact?.phone ? formatDisplayPhone(c.contact.phone) : c.id)}
+                    <span className="flex items-center gap-1 min-w-0">
+                      {typeChip && (
+                        <span
+                          className={`text-[10px] font-semibold px-1.5 py-[1px] rounded border shrink-0 ${TYPE_CHIP[typeChip]}`}
+                        >
+                          {CONTACT_TYPE_LABEL[typeChip]}
+                        </span>
+                      )}
+                      <span className="text-[11px] text-[#5C7685] truncate">
+                        {typeChip === 'LEAD'
+                          ? c.contact?.businessCategory || ''
+                          : typeChip === 'UNKNOWN'
+                          ? ''
+                          : storeName || (c.contact?.phone ? formatDisplayPhone(c.contact.phone) : c.id)}
+                      </span>
                     </span>
                     <div className="flex items-center gap-1 shrink-0">
                       {!c.isGroup && onToggleChatAi ? (

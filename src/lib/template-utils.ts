@@ -12,5 +12,7 @@ export function interpolateTemplate(
   return text
     .replace(/\{nama\}/gi, firstName)
     .replace(/\{nama_toko\}/gi, storeName)
-    .replace(/\{kategori\}/gi, category);
+    .replace(/\{kategori\}/gi, category)
+    // {minat}: kategori usaha prospek, dalam huruf kecil agar luwes di tengah kalimat.
+    .replace(/\{minat\}/gi, (vars.category || 'usaha').trim().toLowerCase());
 }

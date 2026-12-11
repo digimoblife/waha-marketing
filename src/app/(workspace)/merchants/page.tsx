@@ -19,6 +19,7 @@ import NewChatModal from '@/components/NewChatModal';
 import { useWorkspace } from '@/components/WorkspaceContext';
 import { useRouter } from 'next/navigation';
 import Select from '@/components/ui/Select';
+import ConvertToMerchantModal from '@/components/ConvertToMerchantModal';
 
 export default function MerchantsPage() {
   const router = useRouter();
@@ -29,6 +30,9 @@ export default function MerchantsPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('ALL');
   const [waFilter, setWaFilter] = useState('ALL');
+  // Halaman ini menampilkan merchant; kontak "Belum dikenal" (mis. hasil Sync WAHA) bisa diklasifikasikan di sini.
+  const [typeView, setTypeView] = useState<'MERCHANT' | 'UNKNOWN'>('MERCHANT');
+  const [convertTarget, setConvertTarget] = useState<any | null>(null);
 
   const [isImportOpen, setIsImportOpen] = useState(false);
   const [isNewOpen, setIsNewOpen] = useState(false);
@@ -38,7 +42,7 @@ export default function MerchantsPage() {
   const fetchContacts = useCallback(async () => {
     try {
       setLoading(true);
-      const res = await fetch('/api/contacts', { cache: 'no-store' });
+      const res = await fetch(`/api/contacts?type=${typeView}`, { cache: 'no-store' });
       const data = await res.json();
       setContacts(data.contacts || []);
     } catch (err) {
@@ -46,7 +50,23 @@ export default function MerchantsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [typeView]);
+
+  const handleMarkLead = async (c: any) => {
+    try {
+      const res = await fetch('/api/contacts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jid: c.jid, contactType: 'LEAD', leadSource: 'Dari Database Merchant' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan');
+      notify(`${c.name || formatDisplayPhone(c.phone)} dipindah ke Database Prospek`);
+      fetchContacts();
+    } catch (err: any) {
+      notify(`Gagal: ${err.message}`);
+    }
+  };
 
   useEffect(() => {
     fetchContacts();
@@ -205,10 +225,20 @@ export default function MerchantsPage() {
                 <option value="ACTIVE">Aktif WA</option>
                 <option value="UNVERIFIED">Belum Verifikasi</option>
               </Select>
+              <Select
+                value={typeView}
+                onChange={(v) => setTypeView(v as 'MERCHANT' | 'UNKNOWN')}
+                title="Tipe kontak"
+                className="h-8 px-2.5 border border-[#D1DEE5] rounded-md text-[12.5px] bg-white focus:outline-none focus:border-[#00688E]"
+              >
+                <option value="MERCHANT">Merchant</option>
+                <option value="UNKNOWN">Belum dikenal</option>
+              </Select>
             </div>
 
             <span className="text-xs text-[#5C7685] tabular-nums">
-              Menampilkan {filtered.length} dari {contacts.length} kontak
+              Menampilkan {filtered.length} dari {contacts.length}{' '}
+              {typeView === 'UNKNOWN' ? 'kontak belum dikenal' : 'merchant'}
             </span>
           </div>
 
@@ -310,6 +340,24 @@ export default function MerchantsPage() {
                               <MessageSquare className="w-3 h-3 text-[#00688E]" />
                               <span>Chat</span>
                             </Link>
+                            {typeView === 'UNKNOWN' && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleMarkLead(c)}
+                                  className="h-7 px-2.5 bg-white hover:bg-[#F4F8FA] border border-[#B0C4CF] text-[#0F232E] text-xs font-semibold rounded-md inline-flex items-center transition cursor-pointer"
+                                >
+                                  Jadikan Prospek
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConvertTarget(c)}
+                                  className="h-7 px-2.5 bg-white hover:bg-[#F4F8FA] border border-[#B0C4CF] text-[#0F232E] text-xs font-semibold rounded-md inline-flex items-center transition cursor-pointer"
+                                >
+                                  Jadikan Merchant
+                                </button>
+                              </>
+                            )}
                             <button
                               type="button"
                               onClick={() => setContactToDelete(c)}
@@ -335,6 +383,16 @@ export default function MerchantsPage() {
         isOpen={isImportOpen}
         onClose={() => setIsImportOpen(false)}
         onImportSuccess={fetchContacts}
+      />
+
+      <ConvertToMerchantModal
+        isOpen={Boolean(convertTarget)}
+        onClose={() => setConvertTarget(null)}
+        contact={convertTarget}
+        onConverted={() => {
+          notify('Kontak dipindah ke Database Merchant');
+          fetchContacts();
+        }}
       />
 
       <NewChatModal

@@ -7,15 +7,20 @@ interface ImportContactModalProps {
   isOpen: boolean;
   onClose: () => void;
   onImportSuccess: () => void;
+  /** Tujuan import: Database Merchant (default) atau Database Prospek. */
+  contactType?: 'MERCHANT' | 'LEAD';
 }
 
 export default function ImportContactModal({
   isOpen,
   onClose,
   onImportSuccess,
+  contactType = 'MERCHANT',
 }: ImportContactModalProps) {
+  const isLead = contactType === 'LEAD';
   const [file, setFile] = useState<File | null>(null);
   const [defaultTag, setDefaultTag] = useState('');
+  const [leadSource, setLeadSource] = useState('');
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<any | null>(null);
   const [error, setError] = useState('');
@@ -46,6 +51,8 @@ export default function ImportContactModal({
       const formData = new FormData();
       formData.append('file', file);
       if (defaultTag) formData.append('tag', defaultTag);
+      formData.append('contactType', contactType);
+      if (isLead && leadSource.trim()) formData.append('leadSource', leadSource.trim());
 
       const res = await fetch('/api/contacts/import', {
         method: 'POST',
@@ -55,7 +62,7 @@ export default function ImportContactModal({
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal memproses file import');
 
-      setResult(data.summary);
+      setResult({ ...data.summary, message: data.message });
       onImportSuccess();
     } catch (err: any) {
       setError(err.message || 'Terjadi kesalahan saat mengunggah');
@@ -66,8 +73,9 @@ export default function ImportContactModal({
 
   const downloadMerchantCSV = () => {
     const link = document.createElement('a');
-    link.href = '/sample_merchant_lapaq.csv';
-    link.download = 'sample_merchant_lapaq.csv';
+    const sample = isLead ? 'sample_prospek_lapaq.csv' : 'sample_merchant_lapaq.csv';
+    link.href = `/${sample}`;
+    link.download = sample;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -83,7 +91,9 @@ export default function ImportContactModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3.5 border-b border-[#D1DEE5] flex items-center justify-between">
-          <h3 className="font-bold text-[14.5px] text-[#0F232E]">Import Database Merchant (CSV / Excel)</h3>
+          <h3 className="font-bold text-[14.5px] text-[#0F232E]">
+            Import Database {isLead ? 'Prospek' : 'Merchant'} (CSV / Excel)
+          </h3>
           <button
             type="button"
             onClick={onClose}
@@ -104,9 +114,13 @@ export default function ImportContactModal({
 
             <div className="p-3 bg-[#F4F8FA] border border-[#D1DEE5] rounded-md flex items-center justify-between gap-3">
               <div className="text-xs">
-                <div className="font-semibold text-[#0F232E]">Format Kolom Merchant Lapaq</div>
+                <div className="font-semibold text-[#0F232E]">
+                  {isLead ? 'Format Kolom Prospek' : 'Format Kolom Merchant Lapaq'}
+                </div>
                 <p className="text-[11px] text-[#5C7685] mt-0.5">
-                  Nama Pemilik, Nama Toko, Kategori Bisnis, Nomor HP, Email, Tanggal Akun, Alamat
+                  {isLead
+                    ? 'Nama, Nomor HP, Minat, Sumber, Tag, Catatan'
+                    : 'Nama Pemilik, Nama Toko, Kategori Bisnis, Nomor HP, Email, Tanggal Akun, Alamat'}
                 </p>
               </div>
               <button
@@ -150,6 +164,24 @@ export default function ImportContactModal({
               )}
             </div>
 
+            {isLead && (
+              <div>
+                <label className="block text-xs font-semibold text-[#0F232E] mb-1">
+                  Sumber Prospek (opsional)
+                </label>
+                <input
+                  type="text"
+                  placeholder="Contoh: Expo UMKM Des 2026"
+                  value={leadSource}
+                  onChange={(e) => setLeadSource(e.target.value)}
+                  className="w-full h-9 px-3 border border-[#B0C4CF] rounded-md text-[13px] focus:outline-none focus:border-[#00688E]"
+                />
+                <p className="text-[11px] text-[#5C7685] mt-1">
+                  Dipakai bila file tidak punya kolom Sumber. Nomor yang sudah jadi merchant dilewati.
+                </p>
+              </div>
+            )}
+
             <div>
               <label className="block text-xs font-semibold text-[#0F232E] mb-1">
                 Tag Bawaan (opsional)
@@ -183,6 +215,11 @@ export default function ImportContactModal({
                     <span className="font-bold text-[#00688E]">{result.activeWA}</span>
                   </div>
                 </div>
+                {result.skippedMerchant > 0 && (
+                  <p className="text-[11.5px] text-[#435A68]">
+                    {result.skippedMerchant} nomor dilewati karena sudah terdaftar sebagai merchant.
+                  </p>
+                )}
               </div>
             )}
           </div>

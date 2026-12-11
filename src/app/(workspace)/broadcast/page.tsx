@@ -8,6 +8,18 @@ import { sanitizePhone, formatDisplayPhone } from '@/lib/phone';
 import { interpolateTemplate } from '@/lib/template-utils';
 import { useWorkspace } from '@/components/WorkspaceContext';
 import Select from '@/components/ui/Select';
+import {
+  BROADCAST_PRESELECT_KEY,
+  LEAD_STATUSES,
+  LEAD_STATUS_LABEL,
+  parseBroadcastAudience,
+  type BroadcastAudience,
+} from '@/lib/contact-type';
+
+const DEFAULT_CAMPAIGN_NAME: Record<BroadcastAudience, string> = {
+  MERCHANT: 'Promo Merchant Aktif',
+  LEAD: 'Ajakan Buka Toko Online',
+};
 
 interface ManualRecipient {
   id: string;
@@ -22,6 +34,10 @@ function BroadcastPageInner() {
   const searchParams = useSearchParams();
   const { notify, agentName } = useWorkspace();
 
+  // Satu campaign hanya untuk satu jenis audiens agar pesan & follow-up AI tidak tertukar.
+  const [audience, setAudience] = useState<BroadcastAudience>(() =>
+    parseBroadcastAudience(searchParams.get('audience'))
+  );
   const [contacts, setContacts] = useState<any[]>([]);
   const [manualRecipients, setManualRecipients] = useState<ManualRecipient[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -36,8 +52,10 @@ function BroadcastPageInner() {
   });
 
   // Form state
-  const [name, setName] = useState('Promo Merchant Aktif');
+  const [name, setName] = useState(DEFAULT_CAMPAIGN_NAME[audience]);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [leadStatusFilter, setLeadStatusFilter] = useState('OPEN');
+  const [leadSourceFilter, setLeadSourceFilter] = useState('ALL');
   const [waFilter, setWaFilter] = useState('ACTIVE');
   const [recipientSearch, setRecipientSearch] = useState('');
   const [manualPhoneInput, setManualPhoneInput] = useState('');
@@ -67,14 +85,53 @@ function BroadcastPageInner() {
     }
   }, []);
 
+  // Kandidat penerima diambil dari database sesuai audiens (Merchant atau Prospek).
   useEffect(() => {
-    Promise.all([
-      fetch('/api/contacts', { cache: 'no-store' }).then((r) => r.json()),
-      fetch('/api/templates', { cache: 'no-store' }).then((r) => r.json()),
-    ])
-      .then(([cData, tData]) => {
+    let cancelled = false;
+    fetch(`/api/contacts?type=${audience}`, { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((cData) => {
+        if (cancelled) return;
         const list = cData.contacts || [];
         setContacts(list);
+        if (audience === 'LEAD') {
+          // Pilihan dari Database Prospek ("Broadcast ke Terpilih").
+          const raw = sessionStorage.getItem(BROADCAST_PRESELECT_KEY);
+          if (raw) {
+            sessionStorage.removeItem(BROADCAST_PRESELECT_KEY);
+            try {
+              const ids: string[] = JSON.parse(raw);
+              const known = new Set(list.map((c: any) => c.id));
+              setSelectedIds(new Set(ids.filter((id) => known.has(id))));
+              setLeadStatusFilter('ALL');
+            } catch {
+              // ignore malformed preselection
+            }
+          }
+        }
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+  }, [audience]);
+
+  const switchAudience = (next: BroadcastAudience) => {
+    if (next === audience) return;
+    setAudience(next);
+    setContacts([]);
+    setManualRecipients([]);
+    setSelectedIds(new Set());
+    setCategoryFilter('ALL');
+    setLeadStatusFilter('OPEN');
+    setLeadSourceFilter('ALL');
+    setName((prev) => (prev === DEFAULT_CAMPAIGN_NAME[audience] ? DEFAULT_CAMPAIGN_NAME[next] : prev));
+  };
+
+  useEffect(() => {
+    fetch('/api/templates', { cache: 'no-store' })
+      .then((r) => r.json())
+      .then((tData) => {
         const tList = tData.templates || [];
         setTemplates(tList);
 
@@ -107,15 +164,33 @@ function BroadcastPageInner() {
     )
   ).sort();
 
-  const allCandidates = [...manualRecipients, ...contacts];
+  const leadSources = Array.from(
+    new Set(
+      contacts
+        .map((c) => c.leadSource)
+        .filter((src): src is string => Boolean(src && src.trim()))
+    )
+  ).sort();
+
+  const allCandidates: any[] = [...manualRecipients, ...contacts];
   const filteredCandidates = allCandidates.filter((c) => {
     const q = recipientSearch.trim().toLowerCase();
     const isManual = c.businessCategory === 'Manual';
-    if (categoryFilter !== 'ALL' && !isManual && c.businessCategory !== categoryFilter) {
-      return false;
-    }
-    if (waFilter === 'ACTIVE' && !c.isWAUser) {
-      return false;
+    if (audience === 'MERCHANT') {
+      if (categoryFilter !== 'ALL' && !isManual && c.businessCategory !== categoryFilter) {
+        return false;
+      }
+      if (waFilter === 'ACTIVE' && !c.isWAUser) {
+        return false;
+      }
+    } else if (!isManual) {
+      const status = c.leadStatus || 'NEW';
+      if (leadStatusFilter === 'OPEN' ? status === 'LOST' : leadStatusFilter !== 'ALL' && status !== leadStatusFilter) {
+        return false;
+      }
+      if (leadSourceFilter !== 'ALL' && c.leadSource !== leadSourceFilter) {
+        return false;
+      }
     }
     if (
       q &&
@@ -303,6 +378,7 @@ function BroadcastPageInner() {
           delayMinSec: bounds.min,
           delayMaxSec: bounds.max,
           startNow: true,
+          audience,
           enableAiFollowup,
           campaignGoal: enableAiFollowup ? campaignGoal.trim() : null,
           recipients: selectedRecipients.map((r) => ({
@@ -452,7 +528,40 @@ function BroadcastPageInner() {
               </div>
             )}
 
+            {/* Audiens campaign: Database Merchant atau Database Prospek */}
+            <div>
+              <label className="block text-xs font-semibold text-[#0F232E] mb-1">Audiens Campaign</label>
+              <div
+                role="tablist"
+                aria-label="Audiens campaign"
+                className="flex gap-1 p-0.5 bg-[#F4F8FA] border border-[#E8EFF3] rounded-md"
+              >
+                {(['MERCHANT', 'LEAD'] as const).map((key) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={audience === key}
+                    onClick={() => switchAudience(key)}
+                    className={`flex-1 h-8 text-xs font-semibold rounded cursor-pointer transition ${
+                      audience === key
+                        ? 'bg-white text-[#0F232E] shadow-sm border border-[#D1DEE5]'
+                        : 'text-[#5C7685] hover:text-[#0F232E]'
+                    }`}
+                  >
+                    {key === 'MERCHANT' ? 'Merchant' : 'Prospek'}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-[#5C7685] mt-1">
+                {audience === 'MERCHANT'
+                  ? 'Penerima dari Database Merchant. Variabel: {nama}, {nama_toko}, {kategori}.'
+                  : 'Penerima dari Database Prospek. Variabel: {nama}, {minat}. Status prospek otomatis jadi "Sudah Dihubungi" setelah terkirim.'}
+              </p>
+            </div>
+
             {/* Kasus 1 Quick Preset: Passive Merchant Awareness */}
+            {audience === 'MERCHANT' && (
             <div className="p-3 rounded-lg bg-[#ECF6FA] border border-[#A7D6E7] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
               <div className="min-w-0">
                 <div className="text-xs font-bold text-[#0F232E] flex items-center gap-1.5">
@@ -477,6 +586,7 @@ function BroadcastPageInner() {
                 <span>Tarik Merchant Pasif</span>
               </button>
             </div>
+            )}
 
             <div>
               <label className="block text-xs font-semibold text-[#0F232E] mb-1">Nama Campaign</label>
@@ -488,6 +598,41 @@ function BroadcastPageInner() {
               />
             </div>
 
+            {audience === 'LEAD' ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#0F232E] mb-1">Filter Status Prospek</label>
+                <Select
+                  value={leadStatusFilter}
+                  onChange={(v) => setLeadStatusFilter(v)}
+                  className="w-full h-9 px-2.5 border border-[#B0C4CF] rounded-md text-[12.5px] bg-white"
+                >
+                  <option value="OPEN">Semua kecuali Tidak Lanjut</option>
+                  <option value="ALL">Semua Status</option>
+                  {LEAD_STATUSES.map((st) => (
+                    <option key={st} value={st}>
+                      {LEAD_STATUS_LABEL[st]}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#0F232E] mb-1">Filter Sumber</label>
+                <Select
+                  value={leadSourceFilter}
+                  onChange={(v) => setLeadSourceFilter(v)}
+                  className="w-full h-9 px-2.5 border border-[#B0C4CF] rounded-md text-[12.5px] bg-white"
+                >
+                  <option value="ALL">Semua Sumber</option>
+                  {leadSources.map((src) => (
+                    <option key={src} value={src}>
+                      {src}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+            </div>
+            ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-[#0F232E] mb-1">Filter Kategori</label>
@@ -516,6 +661,7 @@ function BroadcastPageInner() {
                 </Select>
               </div>
             </div>
+            )}
 
             {/* Recipient Checklist Picker */}
             <div>
@@ -573,6 +719,8 @@ function BroadcastPageInner() {
                             {c.storeName || c.name || formatDisplayPhone(c.phone)}
                             {c.storeName && c.name ? (
                               <span className="font-normal text-[#5C7685]"> ({c.name})</span>
+                            ) : audience === 'LEAD' && c.businessCategory && c.businessCategory !== 'Manual' ? (
+                              <span className="font-normal text-[#5C7685]"> · {c.businessCategory}</span>
                             ) : null}
                           </div>
                           <div className="text-[11px] font-mono tabular-nums text-[#5C7685]">
@@ -662,7 +810,11 @@ function BroadcastPageInner() {
                 rows={3}
                 value={messageBody}
                 onChange={(e) => setMessageBody(e.target.value)}
-                placeholder="Tulis pesan broadcast... mendukung {nama}, {nama_toko}, {kategori}"
+                placeholder={
+                  audience === 'LEAD'
+                    ? 'Tulis pesan broadcast... mendukung {nama}, {minat}'
+                    : 'Tulis pesan broadcast... mendukung {nama}, {nama_toko}, {kategori}'
+                }
                 className="w-full p-2.5 border border-[#B0C4CF] rounded-md text-[13px] focus:outline-none focus:border-[#00688E]"
               />
             </div>
@@ -690,7 +842,9 @@ function BroadcastPageInner() {
                 <div>
                   <div className="text-xs font-bold text-[#0F232E] flex items-center gap-1.5">
                     <Bot className="w-3.5 h-3.5 text-[#00688E]" />
-                    <span>Tangani Balasan Merchant dengan Agentic CS ({agentName || 'Rani'})</span>
+                    <span>
+                      Tangani Balasan {audience === 'LEAD' ? 'Prospek' : 'Merchant'} dengan Agentic CS ({agentName || 'Rani'})
+                    </span>
                   </div>
                   <p className="text-[11px] text-[#5C7685] leading-snug">
                     Jika diaktifkan, saat merchant membalas sapaan broadcast ini (dan saklar utama AI aktif), Agent akan langsung memandu sesuai konteks tujuan campaign tanpa bertele-tele.
@@ -984,6 +1138,14 @@ function BroadcastPageInner() {
                           <td className="py-2.5 px-4">
                             <div className="font-semibold text-[#0F232E] truncate max-w-[180px] flex items-center gap-1.5">
                               <span className="truncate">{c.name}</span>
+                              {c.audience === 'LEAD' && (
+                                <span
+                                  title="Campaign untuk Database Prospek"
+                                  className="inline-flex items-center px-1 py-0.5 rounded bg-[#E8EFF3] border border-[#D1DEE5] text-[#435A68] text-[9.5px] font-bold shrink-0"
+                                >
+                                  Prospek
+                                </span>
+                              )}
                               {c.enableAiFollowup && (
                                 <span
                                   title="Balasan ditangani Agentic CS"

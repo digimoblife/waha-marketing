@@ -16,6 +16,13 @@ import { formatDisplayPhone, isLid } from '@/lib/phone';
 import { formatAccountDate } from '@/lib/date';
 import { useWorkspace } from '../WorkspaceContext';
 import Select from '@/components/ui/Select';
+import ConvertToMerchantModal from '@/components/ConvertToMerchantModal';
+import {
+  LEAD_STATUSES,
+  LEAD_STATUS_LABEL,
+  effectiveContactType,
+  parseLeadStatus,
+} from '@/lib/contact-type';
 
 interface MerchantInspectorProps {
   chatId: string;
@@ -53,6 +60,30 @@ export default function MerchantInspector({
   const [tab, setTab] = useState<'profil' | 'aktivitas'>('profil');
   const [showFullAddress, setShowFullAddress] = useState(false);
   const contact = chatData?.contact || null;
+  const contactType = chatData?.isGroup ? null : effectiveContactType(contact);
+  const [convertOpen, setConvertOpen] = useState(false);
+  const [savingType, setSavingType] = useState(false);
+
+  // Ubah tipe kontak / status prospek; verifikasi & aturan konversi ada di server.
+  const patchContactType = async (payload: Record<string, unknown>, successMessage: string) => {
+    if (savingType) return;
+    setSavingType(true);
+    try {
+      const res = await fetch('/api/contacts', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jid: chatId, ...payload }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Gagal menyimpan');
+      notify(successMessage);
+      onContactUpdated(data.contact);
+    } catch (err: any) {
+      notify(`Gagal: ${err.message}`);
+    } finally {
+      setSavingType(false);
+    }
+  };
 
   // Internal Team Notes (Timeline: 3 latest + Save button)
   const [notes, setNotes] = useState<any[]>([]);
@@ -292,7 +323,13 @@ export default function MerchantInspector({
 
       <aside className={panelClasses}>
         <div className="h-[54px] px-4 border-b border-[#D1DEE5] flex items-center justify-between shrink-0">
-          <span className="text-[13.5px] font-bold text-[#0F232E]">Profil Merchant</span>
+          <span className="text-[13.5px] font-bold text-[#0F232E]">
+            {contactType === 'LEAD'
+              ? 'Profil Prospek'
+              : contactType === 'UNKNOWN'
+              ? 'Profil Kontak'
+              : 'Profil Merchant'}
+          </span>
           <button
             type="button"
             onClick={() => {
@@ -399,11 +436,87 @@ export default function MerchantInspector({
 
           {tab === 'profil' && (
           <>
+          {/* 1b. Tipe kontak: klasifikasi nomor belum dikenal / status prospek */}
+          {contactType === 'UNKNOWN' && (
+            <div className="pb-4 border-b border-[#E8EFF3] space-y-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#5C7685] block">
+                Tipe Kontak
+              </span>
+              <p className="text-[11.5px] text-[#435A68] leading-snug">
+                Nomor ini belum ada di Database Merchant maupun Prospek, jadi tidak ikut daftar broadcast mana pun.
+              </p>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  disabled={savingType}
+                  onClick={() =>
+                    patchContactType(
+                      { contactType: 'LEAD', leadSource: 'Dari Inbox' },
+                      'Kontak ditandai sebagai prospek'
+                    )
+                  }
+                  className="flex-1 h-7 bg-[#00688E] hover:bg-[#005575] disabled:opacity-50 text-white text-xs font-semibold rounded-md cursor-pointer"
+                >
+                  Jadikan Prospek
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConvertOpen(true)}
+                  className="flex-1 h-7 border border-[#B0C4CF] bg-white hover:bg-[#F4F8FA] text-xs font-semibold text-[#0F232E] rounded-md cursor-pointer"
+                >
+                  Jadikan Merchant
+                </button>
+              </div>
+            </div>
+          )}
+
+          {contactType === 'LEAD' && (
+            <div className="pb-4 border-b border-[#E8EFF3] space-y-2">
+              <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#5C7685] block">
+                Status Prospek
+              </span>
+              <Select
+                value={parseLeadStatus(contact?.leadStatus) || 'NEW'}
+                onChange={(v) =>
+                  patchContactType(
+                    { leadStatus: v },
+                    `Status prospek: ${LEAD_STATUS_LABEL[parseLeadStatus(v) || 'NEW']}`
+                  )
+                }
+                title="Status prospek"
+                className="w-full h-8 px-2 border border-[#B0C4CF] rounded-md text-xs bg-white"
+              >
+                {LEAD_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {LEAD_STATUS_LABEL[s]}
+                  </option>
+                ))}
+              </Select>
+              <div className="space-y-2 text-[12.5px]">
+                <div>
+                  <div className="text-[11px] text-[#809AA8]">Sumber</div>
+                  <div className="font-medium text-[#0F232E]">{contact?.leadSource || '—'}</div>
+                </div>
+                <div>
+                  <div className="text-[11px] text-[#809AA8]">Minat</div>
+                  <div className="font-medium text-[#0F232E]">{contact?.businessCategory || '—'}</div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setConvertOpen(true)}
+                className="w-full h-7 bg-[#00688E] hover:bg-[#005575] text-white text-xs font-semibold rounded-md cursor-pointer"
+              >
+                Sudah Daftar → Jadikan Merchant
+              </button>
+            </div>
+          )}
+
           {/* 2. Identitas Toko */}
           <div className="pb-4 border-b border-[#E8EFF3] space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#5C7685]">
-                Identitas Toko
+                {contactType === 'MERCHANT' || !contactType ? 'Identitas Toko' : 'Identitas Kontak'}
               </span>
               <div className="flex items-center gap-1.5">
                 {contact && (
@@ -474,10 +587,12 @@ export default function MerchantInspector({
               </div>
             ) : (
               <div className="space-y-2 text-[12.5px]">
-                <div>
-                  <div className="text-[11px] text-[#809AA8]">Nama Toko</div>
-                  <div className="font-medium text-[#0F232E]">{contact?.storeName || '—'}</div>
-                </div>
+                {(contactType === 'MERCHANT' || !contactType) && (
+                  <div>
+                    <div className="text-[11px] text-[#809AA8]">Nama Toko</div>
+                    <div className="font-medium text-[#0F232E]">{contact?.storeName || '—'}</div>
+                  </div>
+                )}
                 <div>
                   <div className="text-[11px] text-[#809AA8]">Pemilik / Kontak</div>
                   <div className="font-medium text-[#0F232E]">
@@ -780,6 +895,21 @@ export default function MerchantInspector({
           )}
         </div>
       </aside>
+
+      <ConvertToMerchantModal
+        isOpen={convertOpen}
+        onClose={() => setConvertOpen(false)}
+        contact={{
+          jid: chatId,
+          name: contact?.name || chatData?.name,
+          storeName: contact?.storeName,
+          businessCategory: contact?.businessCategory,
+        }}
+        onConverted={(updated) => {
+          notify('Kontak dipindah ke Database Merchant');
+          onContactUpdated(updated);
+        }}
+      />
     </>
   );
 }

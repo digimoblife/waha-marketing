@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react
 import { useSearchParams } from 'next/navigation';
 import { MessageSquare, Plus, Upload } from 'lucide-react';
 import { useWorkspace } from '@/components/WorkspaceContext';
-import InboxList, { QuickFilter } from '@/components/inbox/InboxList';
+import InboxList, { QuickFilter, TypeFilter } from '@/components/inbox/InboxList';
 import InboxChatPanel from '@/components/inbox/InboxChatPanel';
 import MerchantInspector from '@/components/inbox/MerchantInspector';
 import ReminderModal from '@/components/inbox/ReminderModal';
@@ -41,6 +41,7 @@ function InboxWorkspaceInner() {
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
   const [quickFilter, setQuickFilter] = useState<QuickFilter>('all');
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL');
 
   const [inspectorDesktopOpen, setInspectorDesktopOpen] = useState(true);
   const [inspectorMobileOpen, setInspectorMobileOpen] = useState(false);
@@ -94,6 +95,9 @@ function InboxWorkspaceInner() {
             c.contact?.storeName,
             c.contact?.businessCategory,
             c.contact?.isWAUser,
+            c.contact?.contactType,
+            c.contact?.leadStatus,
+            c.contact?.leadSource,
           ].join(':');
 
         setChats((prev) => {
@@ -376,6 +380,8 @@ function InboxWorkspaceInner() {
           setStatusFilter={setStatusFilter}
           quickFilter={quickFilter}
           setQuickFilter={setQuickFilter}
+          typeFilter={typeFilter}
+          setTypeFilter={setTypeFilter}
           currentUserId={currentUser?.id}
           botSwitch={botSwitch}
           availabilityNotice={availabilityReason ? agentHelpLabel(availabilityReason) : null}

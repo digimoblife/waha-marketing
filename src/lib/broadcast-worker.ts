@@ -162,9 +162,12 @@ async function runBroadcastLoop(campaignId: string) {
         ? JSON.stringify({
             campaignId: campaign.id,
             campaignName: campaign.name,
+            audience: campaign.audience,
             goal:
               campaign.campaignGoal ||
-              'Follow-up awareness seller Lapaq yang belum menyelesaikan setup toko atau upload produk',
+              (campaign.audience === 'LEAD'
+                ? 'Pandu calon seller (prospek) yang belum punya toko agar mendaftar akun seller Lapaq'
+                : 'Follow-up awareness seller Lapaq yang belum menyelesaikan setup toko atau upload produk'),
             openerSent: personalizedText,
             sentAt: timestamp.toISOString(),
           })
@@ -219,6 +222,20 @@ async function runBroadcastLoop(campaignId: string) {
           },
         })
         .catch(() => null);
+
+      // Prospek yang baru pertama kali disapa otomatis naik ke "Sudah Dihubungi".
+      if (campaign.audience === 'LEAD' && nextRecipient.contactId) {
+        await prisma.contact
+          .updateMany({
+            where: {
+              id: nextRecipient.contactId,
+              contactType: 'LEAD',
+              OR: [{ leadStatus: 'NEW' }, { leadStatus: null }],
+            },
+            data: { leadStatus: 'CONTACTED' },
+          })
+          .catch(() => null);
+      }
 
       await prisma.$transaction([
         prisma.broadcastRecipient.update({

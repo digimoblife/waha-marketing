@@ -5,6 +5,7 @@ import { getRequestUser } from '@/lib/session-user';
 import { getWorkspaceSettings } from '@/lib/settings';
 import { triggerBroadcastWorker, getSentTodayCount } from '@/lib/broadcast-worker';
 import { createLog } from '@/lib/logger';
+import { parseBroadcastAudience } from '@/lib/contact-type';
 
 export const dynamic = 'force-dynamic';
 
@@ -114,6 +115,7 @@ export async function POST(req: NextRequest) {
 
     const user = await getRequestUser(req);
 
+    const audience = parseBroadcastAudience(body.audience);
     const enableAiFollowup = Boolean(body.enableAiFollowup);
     const campaignGoal = body.campaignGoal
       ? String(body.campaignGoal).trim().slice(0, 300)
@@ -127,6 +129,7 @@ export async function POST(req: NextRequest) {
         delayMinSec,
         delayMaxSec,
         status: startNow ? 'RUNNING' : 'DRAFT',
+        audience,
         enableAiFollowup,
         campaignGoal,
         totalCount: recipients.length,
@@ -152,7 +155,7 @@ export async function POST(req: NextRequest) {
     await createLog(
       'BROADCAST',
       'SUCCESS',
-      `Campaign "${campaign.name}" dibuat oleh ${campaign.createdByName} (${recipients.length} penerima, delay ${delayMinSec}-${delayMaxSec}s)`
+      `Campaign "${campaign.name}" (${audience === 'LEAD' ? 'Prospek' : 'Merchant'}) dibuat oleh ${campaign.createdByName} (${recipients.length} penerima, delay ${delayMinSec}-${delayMaxSec}s)`
     );
 
     if (startNow) {

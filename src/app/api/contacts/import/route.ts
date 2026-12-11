@@ -4,6 +4,7 @@ import { sanitizePhone, phoneToJid } from '@/lib/phone';
 import { formatAccountDate } from '@/lib/date';
 import { waha } from '@/lib/waha';
 import * as XLSX from 'xlsx';
+import { effectiveContactType, parseBroadcastAudience } from '@/lib/contact-type';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,9 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
     const defaultTag = (formData.get('tag') as string) || '';
+    // Import ke Database Merchant (default) atau Database Prospek.
+    const importType = parseBroadcastAudience(formData.get('contactType'));
+    const defaultLeadSource = String(formData.get('leadSource') || '').trim().slice(0, 120);
 
     if (!file) {
       return NextResponse.json({ error: 'File tidak ditemukan' }, { status: 400 });
@@ -33,6 +37,7 @@ export async function POST(req: NextRequest) {
       failed: 0,
       activeWA: 0,
       invalidNumber: 0,
+      skippedMerchant: 0,
       contacts: [] as any[],
     };
 
@@ -87,6 +92,8 @@ export async function POST(req: NextRequest) {
         row['kategori_bisnis'] ||
         row['Kategori'] ||
         row['kategori'] ||
+        row['Minat'] ||
+        row['minat'] ||
         row['Category'] ||
         ''
       ).trim();
@@ -134,8 +141,18 @@ export async function POST(req: NextRequest) {
         row['Tag'] ||
         row['tag'] ||
         defaultTag ||
-        (businessCategory ? `Merchant, ${businessCategory}` : 'Merchant Lapaq')
+        (importType === 'LEAD'
+          ? 'Prospek'
+          : businessCategory
+          ? `Merchant, ${businessCategory}`
+          : 'Merchant Lapaq')
       ).trim();
+
+      const leadSource = String(
+        row['Sumber'] || row['sumber'] || row['Source'] || row['source'] || defaultLeadSource || ''
+      )
+        .trim()
+        .slice(0, 120);
 
       const notes = String(
         row['Catatan'] ||
@@ -172,6 +189,27 @@ export async function POST(req: NextRequest) {
         },
       });
 
+      // Prospek tidak boleh menimpa merchant yang sudah terdaftar.
+      if (importType === 'LEAD' && existing && effectiveContactType(existing) === 'MERCHANT') {
+        results.failed++;
+        results.skippedMerchant++;
+        continue;
+      }
+
+      const typeData =
+        importType === 'LEAD'
+          ? {
+              contactType: 'LEAD',
+              leadStatus: existing?.leadStatus || 'NEW',
+              ...(leadSource ? { leadSource } : {}),
+            }
+          : {
+              contactType: 'MERCHANT',
+              ...(existing && effectiveContactType(existing) === 'LEAD'
+                ? { leadConvertedAt: new Date() }
+                : {}),
+            };
+
       const saved = existing
         ? await prisma.contact.update({
             where: { id: existing.id },
@@ -186,6 +224,7 @@ export async function POST(req: NextRequest) {
               tags: rowTag || undefined,
               notes: notes || undefined,
               isWAUser,
+              ...typeData,
             },
           })
         : await prisma.contact.create({
@@ -201,6 +240,7 @@ export async function POST(req: NextRequest) {
               isWAUser,
               tags: rowTag || null,
               notes: notes || null,
+              ...typeData,
             },
           });
 
@@ -215,7 +255,11 @@ export async function POST(req: NextRequest) {
     }
 
     return NextResponse.json({
-      message: `Berhasil mengimpor ${results.success} dari ${results.total} kontak`,
+      message:
+        `Berhasil mengimpor ${results.success} dari ${results.total} ${importType === 'LEAD' ? 'prospek' : 'kontak'}` +
+        (results.skippedMerchant
+          ? ` (${results.skippedMerchant} dilewati karena sudah terdaftar sebagai merchant)`
+          : ''),
       summary: results,
     });
   } catch (err: any) {

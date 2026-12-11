@@ -8,6 +8,7 @@ import { markMessageProcessed } from '@/lib/msg-cache';
 import { getWorkspaceSettings, type AgentConfigSettings } from '@/lib/settings';
 import { getGeminiClient } from './embeddings';
 import { resolveCallerVerification, sanitizeKnowledgeText } from './knowledge-sanitizer';
+import { canBeVerifiedOwner, effectiveContactType } from '@/lib/contact-type';
 import {
   checkAndIncrementDailyAiTurn,
   classifyInboundSafety,
@@ -828,9 +829,10 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<TurnResult> {
 
   // Verify caller identity strictly on backend:
   // Auto-created WhatsApp contacts without a registered Lapaq store (or claiming another store's name) are UNVERIFIED_CALLER.
-  const hasRegisteredStore = Boolean(
-    chat.contact?.storeName?.trim() || chat.contact?.lapaqStoreSlug?.trim()
-  );
+  // Prospek (LEAD) tidak pernah VERIFIED_OWNER walau kolom toko terisi: aksesnya hanya info pendaftaran.
+  const hasRegisteredStore =
+    canBeVerifiedOwner(chat.contact) &&
+    Boolean(chat.contact?.storeName?.trim() || chat.contact?.lapaqStoreSlug?.trim());
   let callerAccessLevel = hasRegisteredStore
     ? resolveCallerVerification(turn.senderPhone, [chat.contact?.phone])
     : 'UNVERIFIED_CALLER';
@@ -904,6 +906,7 @@ async function runAgentTurn(turn: FlushedChatTurn): Promise<TurnResult> {
   const dynamicContextText = buildDynamicTurnContext({
     agentName,
     callerAccessLevel,
+    contactType: effectiveContactType(chat.contact),
     contactName: chat.contact?.name || chat.contact?.pushName,
     storeName: chat.contact?.storeName,
     storeSlug: chat.contact?.lapaqStoreSlug,

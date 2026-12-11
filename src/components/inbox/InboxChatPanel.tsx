@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { formatDisplayPhone } from '@/lib/phone';
 import { interpolateTemplate } from '@/lib/template-utils';
+import { LEAD_STATUS_LABEL, effectiveContactType, parseLeadStatus } from '@/lib/contact-type';
 import EmojiPickerPopover from './EmojiPickerPopover';
 import LinkPreviewCard from './LinkPreviewCard';
 import Select from '@/components/ui/Select';
@@ -385,7 +386,16 @@ export default function InboxChatPanel({
               {displayName}
             </div>
             <div className="text-[11.5px] text-[#5C7685] truncate">
-              {storeName || contact?.businessCategory ? (
+              {!chatData?.isGroup && effectiveContactType(contact) === 'LEAD' ? (
+                <span title={displayPhone}>
+                  {[
+                    `Prospek · ${LEAD_STATUS_LABEL[parseLeadStatus(contact?.leadStatus) || 'NEW']}`,
+                    contact?.businessCategory,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              ) : storeName || contact?.businessCategory ? (
                 <span title={displayPhone}>
                   {[storeName, contact?.businessCategory].filter(Boolean).join(' · ')}
                 </span>

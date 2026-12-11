@@ -18,6 +18,10 @@ model Contact {
   pushName            String?
   profilePicUrl       String?
   isWAUser            Boolean       @default(true)
+  contactType         String        @default("UNKNOWN") // "MERCHANT" | "LEAD" | "UNKNOWN" (lihat src/lib/contact-type.ts)
+  leadStatus          String?       // Khusus LEAD: "NEW" | "CONTACTED" | "INTERESTED" | "LOST"
+  leadSource          String?       // Khusus LEAD: asal prospek, mis. "Expo UMKM Des 2026"
+  leadConvertedAt     DateTime?     // Waktu prospek dijadikan merchant
   tags                String?       // comma-separated tags e.g. "Customer,Lead"
   notes               String?       // legacy single note (migrated/compatible with ContactNote)
   storeName           String?       // Nama Toko
@@ -45,6 +49,8 @@ model Contact {
   @@index([businessCategory])
   @@index([lapaqStoreSlug])
   @@index([onboardingStage])
+  @@index([contactType])
+  @@index([contactType, leadStatus])
 }
 
 model ContactNote {
@@ -216,6 +222,7 @@ model BroadcastCampaign {
   delayMinSec      Int                  @default(10)
   delayMaxSec      Int                  @default(20)
   status           String               @default("DRAFT") // "DRAFT" | "RUNNING" | "PAUSED" | "COMPLETED" | "CANCELLED"
+  audience         String               @default("MERCHANT") // "MERCHANT" | "LEAD"
   enableAiFollowup Boolean              @default(false)
   campaignGoal     String?              // Konteks tujuan kampanye bagi AI saat penerima membalas
   totalCount       Int                  @default(0)

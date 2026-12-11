@@ -1,6 +1,7 @@
 export interface DynamicTurnContextInput {
   agentName: string;
   callerAccessLevel: 'VERIFIED_OWNER' | 'UNVERIFIED_CALLER';
+  contactType?: 'MERCHANT' | 'LEAD' | 'UNKNOWN';
   contactName?: string | null;
   storeName?: string | null;
   storeSlug?: string | null;
@@ -81,6 +82,11 @@ export function buildDynamicTurnContext(ctx: DynamicTurnContextInput): string {
     }`
   );
 
+  if (ctx.contactType === 'LEAD') {
+    lines.push(
+      'Tipe Kontak: PROSPEK (calon seller yang belum punya toko di Lapaq). Fokus pada info pendaftaran seller dan fitur Lapaq; jangan membahas data toko apa pun.'
+    );
+  }
   if (ctx.contactName) lines.push(`Nama Kontak: ${ctx.contactName}`);
   if (ctx.storeName) lines.push(`Nama Toko Tercatat: ${ctx.storeName}`);
   if (ctx.storeSlug) lines.push(`Slug Toko: ${ctx.storeSlug}`);
