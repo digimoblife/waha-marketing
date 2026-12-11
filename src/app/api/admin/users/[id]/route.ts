@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hashPassword, verifyAuthToken, AUTH_COOKIE_NAME } from '@/lib/auth';
+import { getRequestUser } from '@/lib/session-user';
+import { validateNewPassword } from '@/lib/password-policy';
 import { createLog } from '@/lib/logger';
 
 export const dynamic = 'force-dynamic';
@@ -18,8 +20,27 @@ export async function PATCH(
     if (name) data.name = name.trim();
     if (role && (role === 'ADMIN' || role === 'OPERATOR')) data.role = role;
     if (typeof isActive === 'boolean') data.isActive = isActive;
+    let passwordReset = false;
     if (password) {
+      const policyError = validateNewPassword(password);
+      if (policyError) {
+        return NextResponse.json({ error: policyError }, { status: 400 });
+      }
+      // Password akun sendiri hanya boleh diganti lewat /api/auth/change-password (butuh password lama).
+      const actor = await getRequestUser(req);
+      if (actor && actor.id === id) {
+        return NextResponse.json(
+          { error: 'Untuk mengganti password akun Anda sendiri, gunakan menu Ganti Password (butuh password saat ini)' },
+          { status: 400 }
+        );
+      }
       data.password = await hashPassword(password);
+      passwordReset = true;
+    }
+
+    const target = await prisma.user.findUnique({ where: { id }, select: { id: true } });
+    if (!target) {
+      return NextResponse.json({ error: 'User tidak ditemukan' }, { status: 404 });
     }
 
     const updatedUser = await prisma.user.update({
@@ -35,7 +56,16 @@ export async function PATCH(
       },
     });
 
-    await createLog('AUTH', 'SUCCESS', `User "${updatedUser.username}" berhasil diperbarui`);
+    if (passwordReset) {
+      const actor = await getRequestUser(req);
+      await createLog(
+        'AUTH',
+        'SUCCESS',
+        `Password user "${updatedUser.username}" direset oleh admin "${actor?.username ?? 'tidak diketahui'}"`
+      );
+    } else {
+      await createLog('AUTH', 'SUCCESS', `User "${updatedUser.username}" berhasil diperbarui`);
+    }
 
     return NextResponse.json({ user: updatedUser });
   } catch (err: any) {

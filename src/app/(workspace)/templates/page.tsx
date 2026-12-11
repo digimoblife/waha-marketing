@@ -1,5 +1,6 @@
 'use client';
 
+import { usePending } from '@/lib/use-pending';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { Plus, Loader2, X, Trash2, Pencil, AlertCircle } from 'lucide-react';
@@ -111,6 +112,8 @@ export default function TemplatesPage() {
     }
   };
 
+  const { run: runPending, isPending } = usePending();
+
   const handleDelete = async (tpl: TemplateItem) => {
     if (!confirm(`Hapus template ${tpl.shortcut} (${tpl.title})?`)) return;
     try {
@@ -190,10 +193,11 @@ export default function TemplatesPage() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDelete(t)}
-                      className="h-7 px-2 text-xs font-semibold text-[#9E1F23] hover:bg-[#FDECEC] rounded inline-flex items-center gap-1 cursor-pointer"
+                      onClick={() => runPending(`del:${t.id}`, () => handleDelete(t))}
+                      disabled={isPending(`del:${t.id}`)}
+                      className="h-7 px-2 text-xs font-semibold text-[#9E1F23] hover:bg-[#FDECEC] rounded inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                     >
-                      <Trash2 className="w-3 h-3" /> Hapus
+                      {isPending(`del:${t.id}`) ? <Loader2 className="w-3 h-3 animate-spin" /> : <Trash2 className="w-3 h-3" />} Hapus
                     </button>
                   </div>
 

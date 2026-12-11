@@ -1,5 +1,6 @@
 'use client';
 
+import { usePending } from '@/lib/use-pending';
 import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
@@ -404,6 +405,8 @@ function BroadcastPageInner() {
       setSubmitting(false);
     }
   };
+
+  const { run: runPending, isPending, anyPending } = usePending();
 
   const handleCampaignAction = async (id: string, action: 'pause' | 'resume' | 'cancel') => {
     try {
@@ -960,26 +963,29 @@ function BroadcastPageInner() {
                       {activeCampaign.status === 'RUNNING' ? (
                         <button
                           type="button"
-                          onClick={() => handleCampaignAction(activeCampaign.id, 'pause')}
-                          className="flex-1 h-8 bg-white hover:bg-[#FEF5E4] border border-[#F7D488] text-[#8F5A05] text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          onClick={() => runPending('campaign:pause', () => handleCampaignAction(activeCampaign.id, 'pause'))}
+                          disabled={anyPending}
+                          className="flex-1 h-8 bg-white hover:bg-[#FEF5E4] border border-[#F7D488] text-[#8F5A05] text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                         >
-                          <Pause className="w-3.5 h-3.5" /> Pause
+                          {isPending('campaign:pause') ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Pause className="w-3.5 h-3.5" />} Pause
                         </button>
                       ) : (
                         <button
                           type="button"
-                          onClick={() => handleCampaignAction(activeCampaign.id, 'resume')}
-                          className="flex-1 h-8 bg-[#00688E] hover:bg-[#005575] text-white text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                          onClick={() => runPending('campaign:resume', () => handleCampaignAction(activeCampaign.id, 'resume'))}
+                          disabled={anyPending}
+                          className="flex-1 h-8 bg-[#00688E] hover:bg-[#005575] text-white text-xs font-semibold rounded-md inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                         >
-                          <Play className="w-3.5 h-3.5" /> Lanjutkan
+                          {isPending('campaign:resume') ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />} Lanjutkan
                         </button>
                       )}
                       <button
                         type="button"
-                        onClick={() => handleCampaignAction(activeCampaign.id, 'cancel')}
-                        className="h-8 px-3 bg-white hover:bg-[#FDECEC] border border-[#F7B4B6] text-[#9E1F23] text-xs font-semibold rounded-md inline-flex items-center gap-1 cursor-pointer"
+                        onClick={() => runPending('campaign:cancel', () => handleCampaignAction(activeCampaign.id, 'cancel'))}
+                        disabled={anyPending}
+                        className="h-8 px-3 bg-white hover:bg-[#FDECEC] border border-[#F7B4B6] text-[#9E1F23] text-xs font-semibold rounded-md inline-flex items-center gap-1 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                       >
-                        <XCircle className="w-3.5 h-3.5" /> Batalkan
+                        {isPending('campaign:cancel') ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <XCircle className="w-3.5 h-3.5" />} Batalkan
                       </button>
                     </div>
                   )}

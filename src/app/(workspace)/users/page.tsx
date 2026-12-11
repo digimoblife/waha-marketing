@@ -1,12 +1,14 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { Plus, Loader2, X, AlertCircle } from 'lucide-react';
+import { Plus, Loader2, X, AlertCircle, KeyRound } from 'lucide-react';
 import { useWorkspace } from '@/components/WorkspaceContext';
 import Select from '@/components/ui/Select';
+import ChangePasswordModal from '@/components/ChangePasswordModal';
 
 export default function UsersPage() {
-  const { notify } = useWorkspace();
+  const { notify, currentUser } = useWorkspace();
+  const [resetTarget, setResetTarget] = useState<{ id: string; name: string; username: string } | null>(null);
   const [users, setUsers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -94,12 +96,13 @@ export default function UsersPage() {
                   <th className="py-2.5 px-4">Status</th>
                   <th className="py-2.5 px-4">Obrolan Di-assign</th>
                   <th className="py-2.5 px-4">Dibuat</th>
+                  <th className="py-2.5 px-4 text-right">Aksi</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E8EFF3]">
                 {loading ? (
                   <tr>
-                    <td colSpan={6} className="py-10 text-center text-xs text-[#809AA8]">
+                    <td colSpan={7} className="py-10 text-center text-xs text-[#809AA8]">
                       <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
                       Memuat daftar tim...
                     </td>
@@ -146,6 +149,20 @@ export default function UsersPage() {
                           year: 'numeric',
                         })}
                       </td>
+                      <td className="py-3 px-4 text-right">
+                        {u.id === currentUser?.id ? (
+                          <span className="text-[11px] text-[#809AA8]">Akun Anda</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setResetTarget({ id: u.id, name: u.name, username: u.username })}
+                            className="inline-flex items-center gap-1 h-7 px-2.5 border border-[#B0C4CF] bg-white hover:bg-[#F4F8FA] text-[11.5px] font-semibold text-[#0F232E] rounded-md cursor-pointer"
+                          >
+                            <KeyRound className="w-3 h-3" />
+                            <span>Reset Password</span>
+                          </button>
+                        )}
+                      </td>
                     </tr>
                   ))
                 )}
@@ -154,6 +171,13 @@ export default function UsersPage() {
           </div>
         </div>
       </div>
+
+      <ChangePasswordModal
+        open={resetTarget !== null}
+        target={resetTarget}
+        onClose={() => setResetTarget(null)}
+        onSuccess={(msg) => notify(msg)}
+      />
 
       {/* Add Member Modal */}
       {modalOpen && (
@@ -216,7 +240,7 @@ export default function UsersPage() {
                     required
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Minimal 6 karakter"
+                    placeholder="Minimal 8 karakter"
                     className="w-full h-9 px-3 border border-[#B0C4CF] rounded-md text-[13px] focus:outline-none focus:border-[#00688E]"
                   />
                 </div>

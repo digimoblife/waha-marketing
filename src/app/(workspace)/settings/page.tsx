@@ -1,5 +1,6 @@
 'use client';
 
+import { usePending } from '@/lib/use-pending';
 import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import {
@@ -468,6 +469,8 @@ function AdminSettingsInner() {
       setSavingNote(false);
     }
   };
+
+  const { run: runPending, isPending } = usePending();
 
   const handleDeleteQuickNote = async (id: string) => {
     try {
@@ -1213,11 +1216,16 @@ function AdminSettingsInner() {
                                   </button>
                                   <button
                                     type="button"
-                                    onClick={() => handleDeleteQuickNote(n.id)}
+                                    onClick={() => runPending(`note:${n.id}`, () => handleDeleteQuickNote(n.id))}
+                                    disabled={isPending(`note:${n.id}`)}
                                     aria-label={`Hapus catatan ${n.title}`}
-                                    className="p-1 text-[#809AA8] hover:text-[#9E1F23] rounded cursor-pointer"
+                                    className="p-1 text-[#809AA8] hover:text-[#9E1F23] rounded cursor-pointer disabled:cursor-wait"
                                   >
-                                    <Trash2 className="w-3.5 h-3.5" />
+                                    {isPending(`note:${n.id}`) ? (
+                                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                    ) : (
+                                      <Trash2 className="w-3.5 h-3.5" />
+                                    )}
                                   </button>
                                 </div>
                               </div>
@@ -1495,12 +1503,16 @@ function AdminSettingsInner() {
                           <div className="flex items-center gap-2">
                             <button
                               type="button"
-                              onClick={async () => {
-                                await refreshSession();
-                                notify(`Status WAHA diperbarui: ${sessionStatus}`);
-                              }}
-                              className="h-8 px-3 bg-white hover:bg-[#F4F8FA] border border-[#B0C4CF] text-xs font-semibold rounded-md cursor-pointer"
+                              onClick={() =>
+                                runPending('test-waha', async () => {
+                                  await refreshSession();
+                                  notify(`Status WAHA diperbarui: ${sessionStatus}`);
+                                })
+                              }
+                              disabled={isPending('test-waha')}
+                              className="h-8 px-3 bg-white hover:bg-[#F4F8FA] border border-[#B0C4CF] text-xs font-semibold rounded-md inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                             >
+                              {isPending('test-waha') && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                               Tes Koneksi
                             </button>
                             <button

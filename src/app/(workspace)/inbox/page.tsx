@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { MessageSquare, Plus, Upload } from 'lucide-react';
+import { Loader2, MessageSquare, Plus, Upload } from 'lucide-react';
+import { usePending } from '@/lib/use-pending';
 import { useWorkspace } from '@/components/WorkspaceContext';
 import InboxList, { QuickFilter, TypeFilter } from '@/components/inbox/InboxList';
 import InboxChatPanel from '@/components/inbox/InboxChatPanel';
@@ -17,6 +18,7 @@ import { agentHelpLabel } from '@/lib/agent/help-labels';
 
 function InboxWorkspaceInner() {
   const searchParams = useSearchParams();
+  const { run: runPending, isPending } = usePending();
   const {
     currentUser,
     sessionStatus,
@@ -400,8 +402,10 @@ function InboxWorkspaceInner() {
                 <div className="flex items-center justify-between gap-2 border-b border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
                   <span>{agentHelpLabel(selectedChatData.agentHelpReason)}</span>
                   {!selectedChatData.agentHelpAcknowledgedAt && (
-                    <button type="button" className="font-semibold underline"
-                      onClick={() => void patchChatMeta({ acknowledgeAgentHelp: true }, 'Pemberitahuan dibaca')}>
+                    <button type="button" className="font-semibold underline inline-flex items-center gap-1 disabled:opacity-60 disabled:cursor-wait"
+                      disabled={isPending('ack-help')}
+                      onClick={() => void runPending('ack-help', () => patchChatMeta({ acknowledgeAgentHelp: true }, 'Pemberitahuan dibaca'))}>
+                      {isPending('ack-help') && <Loader2 className="w-3 h-3 animate-spin" />}
                       Tandai dibaca
                     </button>
                   )}

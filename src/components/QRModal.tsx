@@ -20,7 +20,7 @@ interface QRModalProps {
   status: string;
   sessionMe?: { id: string; pushName?: string } | null;
   onRefresh: () => void;
-  onStartSession: () => void;
+  onStartSession: () => void | Promise<void>;
   onLogout?: (resetDb: boolean) => Promise<void>;
 }
 
@@ -36,6 +36,7 @@ export default function QRModal({
   const [qrTimestamp, setQrTimestamp] = useState(Date.now());
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isRestarting, setIsRestarting] = useState(false);
+  const [isStarting, setIsStarting] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [resetDbOnLogout, setResetDbOnLogout] = useState(false);
@@ -220,9 +221,19 @@ export default function QRModal({
               <div className="flex items-center justify-center gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={onStartSession}
-                  className="h-8 px-3 bg-white border border-[#B0C4CF] text-xs font-semibold rounded-md hover:bg-[#F4F8FA] cursor-pointer"
+                  onClick={async () => {
+                    if (isStarting) return;
+                    setIsStarting(true);
+                    try {
+                      await onStartSession();
+                    } finally {
+                      setIsStarting(false);
+                    }
+                  }}
+                  disabled={isStarting || isRestarting}
+                  className="h-8 px-3 bg-white border border-[#B0C4CF] text-xs font-semibold rounded-md hover:bg-[#F4F8FA] flex items-center gap-1.5 cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                 >
+                  {isStarting && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                   Start Session
                 </button>
                 <button

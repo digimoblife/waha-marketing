@@ -16,6 +16,8 @@ import {
   Bell,
   Search,
   LogOut,
+  KeyRound,
+  Loader2,
   ChevronRight,
   Menu,
   X,
@@ -28,6 +30,7 @@ import { formatDisplayPhone } from '@/lib/phone';
 import { WorkspaceProvider, useWorkspace, type BotSwitchState } from './WorkspaceContext';
 import QRModal from './QRModal';
 import CommandPalette from './CommandPalette';
+import ChangePasswordModal from './ChangePasswordModal';
 
 const PAGE_TITLES: Record<string, string> = {
   '/inbox': 'Inbox & Chat',
@@ -81,6 +84,8 @@ function ShellInner({
   const [botPopoverOpen, setBotPopoverOpen] = useState(false);
 
   const isAdmin = currentUser?.role === 'ADMIN';
+  const [pwModalOpen, setPwModalOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   // Keyboard shortcuts: Cmd+K (Command Palette) & Cmd+B (Expand/Collapse Sidebar)
   useEffect(() => {
@@ -98,9 +103,16 @@ function ShellInner({
   }, [setIsCmdOpen]);
 
   const handleLogoutApp = async () => {
-    await fetch('/api/auth/logout', { method: 'POST' });
-    router.push('/login');
-    router.refresh();
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      router.push('/login');
+      router.refresh();
+    } catch {
+      setLoggingOut(false);
+      notify('Gagal keluar, coba lagi');
+    }
   };
 
   const handleStartSession = async () => {
@@ -510,14 +522,25 @@ function ShellInner({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={handleLogoutApp}
-              title="Keluar"
-              className="p-1.5 rounded-md text-[#5C7685] hover:text-[#9E1F23] hover:bg-[#FDECEC] transition cursor-pointer shrink-0"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
+            <div className={`flex items-center shrink-0 ${expanded || mobileNavOpen ? '' : 'flex-col gap-1'}`}>
+              <button
+                type="button"
+                onClick={() => setPwModalOpen(true)}
+                title="Ganti password"
+                className="p-1.5 rounded-md text-[#5C7685] hover:text-[#00688E] hover:bg-[#ECF6FA] transition cursor-pointer shrink-0"
+              >
+                <KeyRound className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={handleLogoutApp}
+                disabled={loggingOut}
+                title="Keluar"
+                className="p-1.5 rounded-md text-[#5C7685] hover:text-[#9E1F23] hover:bg-[#FDECEC] transition cursor-pointer shrink-0 disabled:cursor-wait"
+              >
+                {loggingOut ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -765,6 +788,12 @@ function ShellInner({
       />
 
       <CommandPalette isOpen={isCmdOpen} onClose={() => setIsCmdOpen(false)} />
+
+      <ChangePasswordModal
+        open={pwModalOpen}
+        onClose={() => setPwModalOpen(false)}
+        onSuccess={(msg) => notify(msg)}
+      />
 
       {/* Global Toast */}
       {toastMsg && (

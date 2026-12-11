@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { hashPassword } from '@/lib/auth';
+import { validateNewPassword } from '@/lib/password-policy';
 import { createLog } from '@/lib/logger';
 
 export const dynamic = 'force-dynamic';
@@ -43,6 +44,11 @@ export async function POST(req: NextRequest) {
         { error: 'Username, password, dan nama lengkap wajib diisi' },
         { status: 400 }
       );
+    }
+
+    const policyError = validateNewPassword(password);
+    if (policyError) {
+      return NextResponse.json({ error: policyError }, { status: 400 });
     }
 
     const cleanUsername = username.trim().toLowerCase();

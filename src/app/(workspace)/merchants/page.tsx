@@ -1,5 +1,6 @@
 'use client';
 
+import { usePending } from '@/lib/use-pending';
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import {
@@ -51,6 +52,8 @@ export default function MerchantsPage() {
       setLoading(false);
     }
   }, [typeView]);
+
+  const { run: runPending, isPending } = usePending();
 
   const handleMarkLead = async (c: any) => {
     try {
@@ -344,9 +347,11 @@ export default function MerchantsPage() {
                               <>
                                 <button
                                   type="button"
-                                  onClick={() => handleMarkLead(c)}
-                                  className="h-7 px-2.5 bg-white hover:bg-[#F4F8FA] border border-[#B0C4CF] text-[#0F232E] text-xs font-semibold rounded-md inline-flex items-center transition cursor-pointer"
+                                  onClick={() => runPending(`lead:${c.id}`, () => handleMarkLead(c))}
+                                  disabled={isPending(`lead:${c.id}`)}
+                                  className="h-7 px-2.5 bg-white hover:bg-[#F4F8FA] border border-[#B0C4CF] text-[#0F232E] text-xs font-semibold rounded-md inline-flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60 disabled:cursor-wait"
                                 >
+                                  {isPending(`lead:${c.id}`) && <Loader2 className="w-3 h-3 animate-spin" />}
                                   Jadikan Outreach
                                 </button>
                                 <button
