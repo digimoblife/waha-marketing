@@ -155,7 +155,7 @@ export async function POST(req: NextRequest) {
     await createLog(
       'BROADCAST',
       'SUCCESS',
-      `Campaign "${campaign.name}" (${audience === 'LEAD' ? 'Prospek' : 'Merchant'}) dibuat oleh ${campaign.createdByName} (${recipients.length} penerima, delay ${delayMinSec}-${delayMaxSec}s)`
+      `Campaign "${campaign.name}" (${audience === 'LEAD' ? 'Outreach' : 'Merchant'}) dibuat oleh ${campaign.createdByName} (${recipients.length} penerima, delay ${delayMinSec}-${delayMaxSec}s)`
     );
 
     if (startNow) {

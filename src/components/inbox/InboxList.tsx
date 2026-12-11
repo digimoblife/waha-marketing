@@ -12,7 +12,7 @@ export type TypeFilter = 'ALL' | ContactType;
 const TYPE_FILTERS: Array<{ key: TypeFilter; label: string }> = [
   { key: 'ALL', label: 'Semua' },
   { key: 'MERCHANT', label: 'Merchant' },
-  { key: 'LEAD', label: 'Prospek' },
+  { key: 'LEAD', label: 'Outreach' },
   { key: 'UNKNOWN', label: 'Belum dikenal' },
 ];
 
@@ -279,7 +279,7 @@ export default function InboxList({
           )}
         </div>
 
-        {/* Contact type filter: Merchant / Prospek / Belum dikenal */}
+        {/* Contact type filter: Merchant / Outreach / Belum dikenal */}
         <div role="group" aria-label="Filter tipe kontak" className="flex items-center gap-1 overflow-x-auto">
           <span className="text-[11px] font-semibold text-[#5C7685] pr-0.5 shrink-0">Tipe:</span>
           {TYPE_FILTERS.map((f) => (

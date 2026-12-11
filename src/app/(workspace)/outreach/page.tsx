@@ -17,7 +17,7 @@ import ConvertToMerchantModal from '@/components/ConvertToMerchantModal';
 import { useWorkspace } from '@/components/WorkspaceContext';
 import Select from '@/components/ui/Select';
 
-export default function ProspekPage() {
+export default function OutreachPage() {
   const router = useRouter();
   const { notify } = useWorkspace();
   const [contacts, setContacts] = useState<any[]>([]);
@@ -101,7 +101,7 @@ export default function ProspekPage() {
     setBulkStatus(value);
     try {
       await Promise.all(selectedInView.map((c) => patchContact(c.jid, { leadStatus: status })));
-      notify(`${selectedInView.length} prospek diubah ke "${LEAD_STATUS_LABEL[status]}"`);
+      notify(`${selectedInView.length} kontak outreach diubah ke "${LEAD_STATUS_LABEL[status]}"`);
       setSelectedIds(new Set());
       fetchContacts();
     } catch (err: any) {
@@ -126,7 +126,7 @@ export default function ProspekPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menghapus data');
       setContactToDelete(null);
-      notify('Prospek berhasil dihapus');
+      notify('Kontak outreach berhasil dihapus');
       fetchContacts();
     } catch (err: any) {
       notify(`Gagal: ${err.message}`);
@@ -139,7 +139,7 @@ export default function ProspekPage() {
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto bg-[#F4F8FA]">
       <header className="bg-white border-b border-[#D1DEE5] px-4 md:px-7 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
         <div>
-          <h1 className="text-[17px] font-bold text-[#0F232E] tracking-tight">Database Prospek</h1>
+          <h1 className="text-[17px] font-bold text-[#0F232E] tracking-tight">Database Outreach</h1>
           <p className="text-[12.5px] text-[#5C7685] mt-0.5">
             Calon seller yang belum punya toko di Lapaq. Terpisah dari Database Merchant, terhubung ke Inbox dan Broadcast.
           </p>
@@ -181,7 +181,7 @@ export default function ProspekPage() {
               <Select
                 value={statusFilter}
                 onChange={(v) => setStatusFilter(v)}
-                title="Status prospek"
+                title="Status outreach"
                 className="h-8 px-2.5 border border-[#D1DEE5] rounded-md text-[12.5px] bg-white focus:outline-none focus:border-[#00688E]"
               >
                 <option value="ALL">Semua Status</option>
@@ -194,7 +194,7 @@ export default function ProspekPage() {
               <Select
                 value={sourceFilter}
                 onChange={(v) => setSourceFilter(v)}
-                title="Sumber prospek"
+                title="Sumber outreach"
                 className="h-8 px-2.5 border border-[#D1DEE5] rounded-md text-[12.5px] bg-white focus:outline-none focus:border-[#00688E]"
               >
                 <option value="ALL">Semua Sumber</option>
@@ -206,20 +206,20 @@ export default function ProspekPage() {
               </Select>
             </div>
             <span className="text-xs text-[#5C7685] tabular-nums">
-              Menampilkan {filtered.length} dari {contacts.length} prospek
+              Menampilkan {filtered.length} dari {contacts.length} kontak outreach
             </span>
           </div>
 
           {selectedInView.length > 0 && (
             <div className="px-4 py-2 bg-[#ECF6FA] border-b border-[#A7D6E7] flex flex-wrap items-center gap-2.5">
               <span className="text-xs font-semibold text-[#00688E] tabular-nums">
-                {selectedInView.length} prospek dipilih
+                {selectedInView.length} kontak outreach dipilih
               </span>
               <div className="ml-auto flex items-center gap-1.5">
                 <Select
                   value={bulkStatus}
                   onChange={(v) => handleBulkStatus(v)}
-                  title="Ubah status prospek terpilih"
+                  title="Ubah status kontak outreach terpilih"
                   className="h-7 px-2 border border-[#B0C4CF] rounded-md text-xs font-semibold bg-white text-[#0F232E]"
                 >
                   <option value="">Ubah Status...</option>
@@ -248,7 +248,7 @@ export default function ProspekPage() {
                   <th className="py-2.5 pl-4 pr-1 w-8">
                     <input
                       type="checkbox"
-                      aria-label="Pilih semua prospek yang tampil"
+                      aria-label="Pilih semua kontak outreach yang tampil"
                       checked={allInViewSelected}
                       onChange={toggleAllInView}
                       className="w-4 h-4 accent-[#00688E] cursor-pointer"
@@ -267,13 +267,13 @@ export default function ProspekPage() {
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-xs text-[#809AA8]">
                       <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
-                      Memuat database prospek...
+                      Memuat database outreach...
                     </td>
                   </tr>
                 ) : filtered.length === 0 ? (
                   <tr>
                     <td colSpan={7} className="py-12 text-center text-xs text-[#809AA8]">
-                      Belum ada prospek yang cocok. Import CSV/Excel, tambah manual, atau tandai kontak dari Inbox.
+                      Belum ada kontak outreach yang cocok. Import CSV/Excel, tambah manual, atau tandai kontak dari Inbox.
                     </td>
                   </tr>
                 ) : (
@@ -357,8 +357,8 @@ export default function ProspekPage() {
                             <button
                               type="button"
                               onClick={() => setContactToDelete(c)}
-                              title="Hapus Prospek"
-                              aria-label="Hapus Prospek"
+                              title="Hapus kontak outreach"
+                              aria-label="Hapus kontak outreach"
                               className="w-7 h-7 rounded-md text-[#809AA8] hover:text-[#9E1F23] hover:bg-[#FDECEC] inline-flex items-center justify-center transition cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
@@ -389,7 +389,7 @@ export default function ProspekPage() {
         isOpen={isAddOpen}
         onClose={() => setIsAddOpen(false)}
         onCreated={() => {
-          notify('Prospek ditambahkan');
+          notify('Kontak outreach ditambahkan');
           fetchContacts();
         }}
       />
@@ -399,7 +399,7 @@ export default function ProspekPage() {
         onClose={() => setConvertTarget(null)}
         contact={convertTarget}
         onConverted={() => {
-          notify('Prospek dipindah ke Database Merchant');
+          notify('Kontak dipindah ke Database Merchant');
           fetchContacts();
         }}
       />
@@ -416,7 +416,7 @@ export default function ProspekPage() {
             <div className="p-4 space-y-2">
               <div className="flex items-center gap-2 text-[#9E1F23] font-bold text-sm">
                 <AlertCircle className="w-4 h-4" />
-                <span>Hapus Prospek</span>
+                <span>Hapus Kontak</span>
               </div>
               <p className="text-xs text-[#435A68] leading-relaxed">
                 Hapus <strong>{contactToDelete.name || contactToDelete.phone}</strong> dari database? Riwayat chat tetap
@@ -515,7 +515,7 @@ function AddLeadModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="px-4 py-3.5 border-b border-[#D1DEE5] flex items-center justify-between">
-          <h3 className="font-bold text-[14.5px] text-[#0F232E]">Tambah Prospek</h3>
+          <h3 className="font-bold text-[14.5px] text-[#0F232E]">Tambah Kontak Outreach</h3>
           <button
             type="button"
             onClick={onClose}
@@ -585,7 +585,7 @@ function AddLeadModal({
               className="h-8 px-3.5 bg-[#00688E] hover:bg-[#005575] text-white text-xs font-semibold rounded-md flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
             >
               {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-              <span>Simpan Prospek</span>
+              <span>Simpan Kontak</span>
             </button>
           </div>
         </form>

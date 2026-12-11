@@ -16,7 +16,7 @@ interface ConvertToMerchantModalProps {
 }
 
 /**
- * Menjadikan prospek / kontak belum dikenal sebagai merchant. Nama Toko wajib, karena dipakai
+ * Menjadikan kontak outreach / kontak belum dikenal sebagai merchant. Nama Toko wajib, karena dipakai
  * verifikasi nomor pemilik toko oleh Agentic CS.
  */
 export default function ConvertToMerchantModal({

@@ -7,7 +7,7 @@ interface ImportContactModalProps {
   isOpen: boolean;
   onClose: () => void;
   onImportSuccess: () => void;
-  /** Tujuan import: Database Merchant (default) atau Database Prospek. */
+  /** Tujuan import: Database Merchant (default) atau Database Outreach. */
   contactType?: 'MERCHANT' | 'LEAD';
 }
 
@@ -73,7 +73,7 @@ export default function ImportContactModal({
 
   const downloadMerchantCSV = () => {
     const link = document.createElement('a');
-    const sample = isLead ? 'sample_prospek_lapaq.csv' : 'sample_merchant_lapaq.csv';
+    const sample = isLead ? 'sample_outreach_lapaq.csv' : 'sample_merchant_lapaq.csv';
     link.href = `/${sample}`;
     link.download = sample;
     document.body.appendChild(link);
@@ -92,7 +92,7 @@ export default function ImportContactModal({
       >
         <div className="px-4 py-3.5 border-b border-[#D1DEE5] flex items-center justify-between">
           <h3 className="font-bold text-[14.5px] text-[#0F232E]">
-            Import Database {isLead ? 'Prospek' : 'Merchant'} (CSV / Excel)
+            Import Database {isLead ? 'Outreach' : 'Merchant'} (CSV / Excel)
           </h3>
           <button
             type="button"
@@ -115,7 +115,7 @@ export default function ImportContactModal({
             <div className="p-3 bg-[#F4F8FA] border border-[#D1DEE5] rounded-md flex items-center justify-between gap-3">
               <div className="text-xs">
                 <div className="font-semibold text-[#0F232E]">
-                  {isLead ? 'Format Kolom Prospek' : 'Format Kolom Merchant Lapaq'}
+                  {isLead ? 'Format Kolom Outreach' : 'Format Kolom Merchant Lapaq'}
                 </div>
                 <p className="text-[11px] text-[#5C7685] mt-0.5">
                   {isLead
@@ -167,7 +167,7 @@ export default function ImportContactModal({
             {isLead && (
               <div>
                 <label className="block text-xs font-semibold text-[#0F232E] mb-1">
-                  Sumber Prospek (opsional)
+                  Sumber Outreach (opsional)
                 </label>
                 <input
                   type="text"

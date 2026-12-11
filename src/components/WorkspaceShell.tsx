@@ -140,7 +140,7 @@ function ShellInner({
     { href: '/inbox', label: 'Inbox & Chat', icon: MessageSquare, badge: unreadCount },
     { href: '/issues', label: 'Tiket Eskalasi', icon: LifeBuoy, badge: openIssuesCount },
     { href: '/merchants', label: 'Database Merchant', icon: Store },
-    { href: '/prospek', label: 'Database Prospek', icon: UserPlus },
+    { href: '/outreach', label: 'Database Outreach', icon: UserPlus },
     { href: '/broadcast', label: 'Broadcast', icon: Send },
     { href: '/templates', label: 'Template Pesan', icon: FileText },
   ];

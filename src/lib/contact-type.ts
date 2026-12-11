@@ -1,6 +1,6 @@
 /**
- * Tipe kontak memisahkan merchant terdaftar, prospek (calon seller), dan nomor yang belum dikenal.
- * Satu nomor WA tetap satu Contact: prospek yang mendaftar cukup diubah tipenya menjadi MERCHANT,
+ * Tipe kontak memisahkan merchant terdaftar, kontak outreach (calon seller), dan nomor yang belum dikenal.
+ * Satu nomor WA tetap satu Contact: kontak outreach yang mendaftar cukup diubah tipenya menjadi MERCHANT,
  * sehingga riwayat chat, catatan, dan broadcast tetap utuh.
  */
 
@@ -12,7 +12,7 @@ export type LeadStatus = (typeof LEAD_STATUSES)[number];
 
 export const CONTACT_TYPE_LABEL: Record<ContactType, string> = {
   MERCHANT: 'Merchant',
-  LEAD: 'Prospek',
+  LEAD: 'Outreach',
   UNKNOWN: 'Belum dikenal',
 };
 
@@ -23,7 +23,7 @@ export const LEAD_STATUS_LABEL: Record<LeadStatus, string> = {
   LOST: 'Tidak Lanjut',
 };
 
-/** Kelas Tailwind chip status prospek (palet yang sama dengan chip status di Inbox). */
+/** Kelas Tailwind chip status kontak outreach (palet yang sama dengan chip status di Inbox). */
 export const LEAD_STATUS_BADGE: Record<LeadStatus, string> = {
   NEW: 'bg-[#E8EFF3] text-[#435A68] border-[#D1DEE5]',
   CONTACTED: 'bg-[#ECF6FA] text-[#00688E] border-[#A7D6E7]',
@@ -31,7 +31,7 @@ export const LEAD_STATUS_BADGE: Record<LeadStatus, string> = {
   LOST: 'bg-[#FDECEC] text-[#9E1F23] border-[#F7B4B6]',
 };
 
-/** Kunci sessionStorage untuk membawa pilihan prospek dari Database Prospek ke halaman Broadcast. */
+/** Kunci sessionStorage untuk membawa pilihan kontak outreach dari Database Outreach ke halaman Broadcast. */
 export const BROADCAST_PRESELECT_KEY = 'broadcast:preselect-leads';
 
 export const BROADCAST_AUDIENCES = ['MERCHANT', 'LEAD'] as const;
@@ -72,7 +72,7 @@ export function effectiveContactType(
   return 'UNKNOWN';
 }
 
-/** Prospek tidak pernah boleh mendapat akses data toko, apa pun isi kolom lainnya. */
+/** Kontak outreach tidak pernah boleh mendapat akses data toko, apa pun isi kolom lainnya. */
 export function canBeVerifiedOwner(
   contact: Parameters<typeof effectiveContactType>[0]
 ): boolean {
@@ -123,7 +123,7 @@ export type ContactTypeChange =
 
 /**
  * Validasi perubahan tipe kontak dari UI operator. Menjadikan MERCHANT wajib punya Nama Toko
- * (dipakai verifikasi nomor pemilik), status prospek hanya berlaku untuk LEAD, dan konversi
+ * (dipakai verifikasi nomor pemilik), status kontak outreach hanya berlaku untuk LEAD, dan konversi
  * LEAD -> MERCHANT mencatat leadConvertedAt.
  */
 export function resolveContactTypeChange(
@@ -156,8 +156,8 @@ export function resolveContactTypeChange(
 
   if (input.leadStatus !== undefined) {
     const status = parseLeadStatus(input.leadStatus);
-    if (!status) return { ok: false, error: 'Status prospek tidak dikenal' };
-    if (target !== 'LEAD') return { ok: false, error: 'Status prospek hanya untuk kontak prospek' };
+    if (!status) return { ok: false, error: 'Status outreach tidak dikenal' };
+    if (target !== 'LEAD') return { ok: false, error: 'Status outreach hanya untuk kontak Outreach' };
     data.leadStatus = status;
   }
 

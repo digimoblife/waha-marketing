@@ -61,7 +61,7 @@ export default function MerchantsPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal menyimpan');
-      notify(`${c.name || formatDisplayPhone(c.phone)} dipindah ke Database Prospek`);
+      notify(`${c.name || formatDisplayPhone(c.phone)} dipindah ke Database Outreach`);
       fetchContacts();
     } catch (err: any) {
       notify(`Gagal: ${err.message}`);
@@ -347,7 +347,7 @@ export default function MerchantsPage() {
                                   onClick={() => handleMarkLead(c)}
                                   className="h-7 px-2.5 bg-white hover:bg-[#F4F8FA] border border-[#B0C4CF] text-[#0F232E] text-xs font-semibold rounded-md inline-flex items-center transition cursor-pointer"
                                 >
-                                  Jadikan Prospek
+                                  Jadikan Outreach
                                 </button>
                                 <button
                                   type="button"

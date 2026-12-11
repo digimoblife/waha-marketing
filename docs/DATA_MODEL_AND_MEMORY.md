@@ -53,15 +53,15 @@ Script harus bersifat *idempotent* (`upsert` berdasarkan `id`) dan menampilkan l
 | `Chat` | `aiTurnResetDate` | `String?` | Tanggal WIB `YYYY-MM-DD` terakhir penghitung di-reset. |
 | `BroadcastCampaign` | `enableAiFollowup` | `Boolean` | Default `false`. Jika `true`, balasan penerima ditangani Agent lengkap dengan `campaignGoal`. |
 | `BroadcastCampaign` | `campaignGoal` | `String?` | Tujuan kampanye (mis. `"onboarding_belum_setup_toko"` atau `"belum_upload_produk"`). |
-| `Contact` | `contactType` | `String` | Default `"UNKNOWN"`. Nilai: `MERCHANT` \| `LEAD` (prospek) \| `UNKNOWN` (nomor belum dikenal). |
+| `Contact` | `contactType` | `String` | Default `"UNKNOWN"`. Nilai: `MERCHANT` \| `LEAD` (kontak outreach) \| `UNKNOWN` (nomor belum dikenal). |
 | `Contact` | `leadStatus` | `String?` | Khusus `LEAD`: `NEW` \| `CONTACTED` \| `INTERESTED` \| `LOST`. |
-| `Contact` | `leadSource` | `String?` | Khusus `LEAD`: asal prospek (mis. `"Expo UMKM Des 2026"`). |
-| `Contact` | `leadConvertedAt` | `DateTime?` | Waktu prospek dijadikan merchant. |
+| `Contact` | `leadSource` | `String?` | Khusus `LEAD`: asal kontak outreach (mis. `"Expo UMKM Des 2026"`). |
+| `Contact` | `leadConvertedAt` | `DateTime?` | Waktu kontak outreach dijadikan merchant. |
 | `BroadcastCampaign` | `audience` | `String` | Default `"MERCHANT"`. Nilai: `MERCHANT` \| `LEAD`. Satu campaign hanya untuk satu audiens. |
 
-#### Tipe Kontak: Merchant, Prospek, dan Belum Dikenal
+#### Tipe Kontak: Merchant, Outreach, dan Belum Dikenal
 
-- Satu nomor WA tetap **satu** baris `Contact`. Prospek yang mendaftar cukup diubah tipenya menjadi `MERCHANT` (via `/prospek`, `/merchants`, atau panel Inbox); riwayat chat, catatan, dan broadcast tetap utuh.
+- Satu nomor WA tetap **satu** baris `Contact`. Outreach yang mendaftar cukup diubah tipenya menjadi `MERCHANT` (via `/outreach`, `/merchants`, atau panel Inbox); riwayat chat, catatan, dan broadcast tetap utuh.
 - Nomor yang chat duluan atau hasil Sync WAHA tercatat `UNKNOWN` dan **tidak** ikut daftar broadcast mana pun sampai operator mengklasifikasikannya.
 - Menjadikan `MERCHANT` wajib mengisi Nama Toko (dipakai verifikasi nomor pemilik). Aturan validasi ada di `src/lib/contact-type.ts` (`resolveContactTypeChange`).
 - Kontak `LEAD` **tidak pernah** `VERIFIED_OWNER` di orchestrator maupun diagnostik standalone, walau kolom toko terisi. Konteks agent diberi penanda PROSPEK agar fokus pada info pendaftaran seller.

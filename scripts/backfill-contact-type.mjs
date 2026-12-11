@@ -6,7 +6,7 @@ const prisma = new PrismaClient();
  * Mengisi Contact.contactType untuk data lama. Idempoten: hanya menyentuh baris yang masih UNKNOWN,
  * jadi klasifikasi manual operator tidak pernah ditimpa.
  * - Punya data toko / tanggal akun / tag "merchant" => MERCHANT
- * - Tag mengandung "lead" atau "prospek"            => LEAD (status NEW)
+ * - Tag mengandung "lead", "prospek", atau "outreach" => LEAD (status NEW)
  * - Sisanya tetap UNKNOWN (mis. nomor yang chat duluan atau hasil Sync WAHA)
  */
 async function main() {
@@ -22,10 +22,10 @@ async function main() {
   const leads = await prisma.$executeRawUnsafe(`
     UPDATE "Contact" SET "contactType" = 'LEAD', "leadStatus" = COALESCE("leadStatus", 'NEW')
     WHERE "contactType" = 'UNKNOWN' AND (
-      COALESCE("tags", '') ILIKE '%lead%' OR COALESCE("tags", '') ILIKE '%prospek%'
+      COALESCE("tags", '') ILIKE '%lead%' OR COALESCE("tags", '') ILIKE '%prospek%' OR COALESCE("tags", '') ILIKE '%outreach%'
     );
   `);
-  console.log(`[contact-type] Backfill selesai: ${merchants} merchant, ${leads} prospek ditandai.`);
+  console.log(`[contact-type] Backfill selesai: ${merchants} merchant, ${leads} kontak outreach ditandai.`);
 }
 
 main()

@@ -85,7 +85,7 @@ function BroadcastPageInner() {
     }
   }, []);
 
-  // Kandidat penerima diambil dari database sesuai audiens (Merchant atau Prospek).
+  // Kandidat penerima diambil dari database sesuai audiens (Merchant atau Outreach).
   useEffect(() => {
     let cancelled = false;
     fetch(`/api/contacts?type=${audience}`, { cache: 'no-store' })
@@ -95,7 +95,7 @@ function BroadcastPageInner() {
         const list = cData.contacts || [];
         setContacts(list);
         if (audience === 'LEAD') {
-          // Pilihan dari Database Prospek ("Broadcast ke Terpilih").
+          // Pilihan dari Database Outreach ("Broadcast ke Terpilih").
           const raw = sessionStorage.getItem(BROADCAST_PRESELECT_KEY);
           if (raw) {
             sessionStorage.removeItem(BROADCAST_PRESELECT_KEY);
@@ -528,7 +528,7 @@ function BroadcastPageInner() {
               </div>
             )}
 
-            {/* Audiens campaign: Database Merchant atau Database Prospek */}
+            {/* Audiens campaign: Database Merchant atau Database Outreach */}
             <div>
               <label className="block text-xs font-semibold text-[#0F232E] mb-1">Audiens Campaign</label>
               <div
@@ -549,14 +549,14 @@ function BroadcastPageInner() {
                         : 'text-[#5C7685] hover:text-[#0F232E]'
                     }`}
                   >
-                    {key === 'MERCHANT' ? 'Merchant' : 'Prospek'}
+                    {key === 'MERCHANT' ? 'Merchant' : 'Outreach'}
                   </button>
                 ))}
               </div>
               <p className="text-[11px] text-[#5C7685] mt-1">
                 {audience === 'MERCHANT'
                   ? 'Penerima dari Database Merchant. Variabel: {nama}, {nama_toko}, {kategori}.'
-                  : 'Penerima dari Database Prospek. Variabel: {nama}, {minat}. Status prospek otomatis jadi "Sudah Dihubungi" setelah terkirim.'}
+                  : 'Penerima dari Database Outreach. Variabel: {nama}, {minat}. Status outreach otomatis jadi "Sudah Dihubungi" setelah terkirim.'}
               </p>
             </div>
 
@@ -601,7 +601,7 @@ function BroadcastPageInner() {
             {audience === 'LEAD' ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-[#0F232E] mb-1">Filter Status Prospek</label>
+                <label className="block text-xs font-semibold text-[#0F232E] mb-1">Filter Status Outreach</label>
                 <Select
                   value={leadStatusFilter}
                   onChange={(v) => setLeadStatusFilter(v)}
@@ -843,7 +843,7 @@ function BroadcastPageInner() {
                   <div className="text-xs font-bold text-[#0F232E] flex items-center gap-1.5">
                     <Bot className="w-3.5 h-3.5 text-[#00688E]" />
                     <span>
-                      Tangani Balasan {audience === 'LEAD' ? 'Prospek' : 'Merchant'} dengan Agentic CS ({agentName || 'Rani'})
+                      Tangani Balasan {audience === 'LEAD' ? 'Outreach' : 'Merchant'} dengan Agentic CS ({agentName || 'Rani'})
                     </span>
                   </div>
                   <p className="text-[11px] text-[#5C7685] leading-snug">
@@ -1140,10 +1140,10 @@ function BroadcastPageInner() {
                               <span className="truncate">{c.name}</span>
                               {c.audience === 'LEAD' && (
                                 <span
-                                  title="Campaign untuk Database Prospek"
+                                  title="Campaign untuk Database Outreach"
                                   className="inline-flex items-center px-1 py-0.5 rounded bg-[#E8EFF3] border border-[#D1DEE5] text-[#435A68] text-[9.5px] font-bold shrink-0"
                                 >
-                                  Prospek
+                                  Outreach
                                 </span>
                               )}
                               {c.enableAiFollowup && (

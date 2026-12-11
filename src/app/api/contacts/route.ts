@@ -31,16 +31,23 @@ export async function GET(req: NextRequest) {
     if (leadStatus) and.push({ leadStatus });
     if (and.length) where.AND = and;
     if (search) {
+      const text = { contains: search, mode: 'insensitive' as const };
       where.OR = [
-        { name: { contains: search } },
+        { name: text },
         { phone: { contains: search } },
-        { pushName: { contains: search } },
-        { storeName: { contains: search } },
-        { businessCategory: { contains: search } },
-        { address: { contains: search } },
-        { email: { contains: search } },
-        { leadSource: { contains: search } },
+        { pushName: text },
+        { storeName: text },
+        { businessCategory: text },
+        { address: text },
+        { email: text },
+        { leadSource: text },
       ];
+      // Nomor diketik "0812..." tetapi tersimpan "62812...": cari juga bentuk ternormalisasi.
+      const digits = search.replace(/\D/g, '');
+      if (digits.length >= 3 && digits.length >= search.replace(/[\s+()-]/g, '').length) {
+        const normalized = digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+        if (normalized !== search) where.OR.push({ phone: { contains: normalized } });
+      }
     }
     if (tag) {
       where.tags = { contains: tag };
@@ -55,7 +62,7 @@ export async function GET(req: NextRequest) {
     const contacts = await prisma.contact.findMany({
       where,
       orderBy: { updatedAt: 'desc' },
-      take: 200,
+      take: Math.min(Math.max(Number(searchParams.get('limit')) || 200, 1), 200),
     });
 
     return NextResponse.json({ contacts });

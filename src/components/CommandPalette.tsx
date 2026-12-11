@@ -44,7 +44,7 @@ export default function CommandPalette({ isOpen, onClose }: CommandPaletteProps)
     { label: 'Buka Inbox & Chat', hint: 'Halaman', icon: MessageSquare, run: () => router.push('/inbox') },
     { label: 'Buka Tiket Eskalasi & Memori Kasus', hint: 'CS Agent', icon: LifeBuoy, run: () => router.push('/issues') },
     { label: 'Buka Database Merchant', hint: 'Halaman', icon: Store, run: () => router.push('/merchants') },
-    { label: 'Buka Database Prospek', hint: 'Halaman', icon: UserPlus, run: () => router.push('/prospek') },
+    { label: 'Buka Database Outreach', hint: 'Halaman', icon: UserPlus, run: () => router.push('/outreach') },
     { label: 'Buka Broadcast & Campaign', hint: 'Marketing', icon: Send, run: () => router.push('/broadcast') },
     { label: 'Buka Template Pesan', hint: 'Marketing', icon: FileText, run: () => router.push('/templates') },
     { label: 'Buka Panduan & Dokumentasi', hint: 'Bantuan', icon: BookOpen, run: () => router.push('/panduan') },

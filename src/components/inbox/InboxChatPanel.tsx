@@ -389,7 +389,7 @@ export default function InboxChatPanel({
               {!chatData?.isGroup && effectiveContactType(contact) === 'LEAD' ? (
                 <span title={displayPhone}>
                   {[
-                    `Prospek · ${LEAD_STATUS_LABEL[parseLeadStatus(contact?.leadStatus) || 'NEW']}`,
+                    `Outreach · ${LEAD_STATUS_LABEL[parseLeadStatus(contact?.leadStatus) || 'NEW']}`,
                     contact?.businessCategory,
                   ]
                     .filter(Boolean)

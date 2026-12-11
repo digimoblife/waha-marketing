@@ -13,7 +13,7 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const file = formData.get('file') as File | null;
     const defaultTag = (formData.get('tag') as string) || '';
-    // Import ke Database Merchant (default) atau Database Prospek.
+    // Import ke Database Merchant (default) atau Database Outreach.
     const importType = parseBroadcastAudience(formData.get('contactType'));
     const defaultLeadSource = String(formData.get('leadSource') || '').trim().slice(0, 120);
 
@@ -142,7 +142,7 @@ export async function POST(req: NextRequest) {
         row['tag'] ||
         defaultTag ||
         (importType === 'LEAD'
-          ? 'Prospek'
+          ? 'Outreach'
           : businessCategory
           ? `Merchant, ${businessCategory}`
           : 'Merchant Lapaq')
@@ -189,7 +189,7 @@ export async function POST(req: NextRequest) {
         },
       });
 
-      // Prospek tidak boleh menimpa merchant yang sudah terdaftar.
+      // Outreach tidak boleh menimpa merchant yang sudah terdaftar.
       if (importType === 'LEAD' && existing && effectiveContactType(existing) === 'MERCHANT') {
         results.failed++;
         results.skippedMerchant++;
@@ -256,7 +256,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       message:
-        `Berhasil mengimpor ${results.success} dari ${results.total} ${importType === 'LEAD' ? 'prospek' : 'kontak'}` +
+        `Berhasil mengimpor ${results.success} dari ${results.total} ${importType === 'LEAD' ? 'kontak outreach' : 'kontak'}` +
         (results.skippedMerchant
           ? ` (${results.skippedMerchant} dilewati karena sudah terdaftar sebagai merchant)`
           : ''),

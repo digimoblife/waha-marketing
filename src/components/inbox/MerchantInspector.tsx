@@ -64,7 +64,7 @@ export default function MerchantInspector({
   const [convertOpen, setConvertOpen] = useState(false);
   const [savingType, setSavingType] = useState(false);
 
-  // Ubah tipe kontak / status prospek; verifikasi & aturan konversi ada di server.
+  // Ubah tipe kontak / status kontak outreach; verifikasi & aturan konversi ada di server.
   const patchContactType = async (payload: Record<string, unknown>, successMessage: string) => {
     if (savingType) return;
     setSavingType(true);
@@ -325,7 +325,7 @@ export default function MerchantInspector({
         <div className="h-[54px] px-4 border-b border-[#D1DEE5] flex items-center justify-between shrink-0">
           <span className="text-[13.5px] font-bold text-[#0F232E]">
             {contactType === 'LEAD'
-              ? 'Profil Prospek'
+              ? 'Profil Outreach'
               : contactType === 'UNKNOWN'
               ? 'Profil Kontak'
               : 'Profil Merchant'}
@@ -436,14 +436,14 @@ export default function MerchantInspector({
 
           {tab === 'profil' && (
           <>
-          {/* 1b. Tipe kontak: klasifikasi nomor belum dikenal / status prospek */}
+          {/* 1b. Tipe kontak: klasifikasi nomor belum dikenal / status kontak outreach */}
           {contactType === 'UNKNOWN' && (
             <div className="pb-4 border-b border-[#E8EFF3] space-y-2">
               <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#5C7685] block">
                 Tipe Kontak
               </span>
               <p className="text-[11.5px] text-[#435A68] leading-snug">
-                Nomor ini belum ada di Database Merchant maupun Prospek, jadi tidak ikut daftar broadcast mana pun.
+                Nomor ini belum ada di Database Merchant maupun Outreach, jadi tidak ikut daftar broadcast mana pun.
               </p>
               <div className="flex gap-1.5">
                 <button
@@ -452,12 +452,12 @@ export default function MerchantInspector({
                   onClick={() =>
                     patchContactType(
                       { contactType: 'LEAD', leadSource: 'Dari Inbox' },
-                      'Kontak ditandai sebagai prospek'
+                      'Kontak dipindah ke Database Outreach'
                     )
                   }
                   className="flex-1 h-7 bg-[#00688E] hover:bg-[#005575] disabled:opacity-50 text-white text-xs font-semibold rounded-md cursor-pointer"
                 >
-                  Jadikan Prospek
+                  Jadikan Outreach
                 </button>
                 <button
                   type="button"
@@ -473,17 +473,17 @@ export default function MerchantInspector({
           {contactType === 'LEAD' && (
             <div className="pb-4 border-b border-[#E8EFF3] space-y-2">
               <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#5C7685] block">
-                Status Prospek
+                Status Outreach
               </span>
               <Select
                 value={parseLeadStatus(contact?.leadStatus) || 'NEW'}
                 onChange={(v) =>
                   patchContactType(
                     { leadStatus: v },
-                    `Status prospek: ${LEAD_STATUS_LABEL[parseLeadStatus(v) || 'NEW']}`
+                    `Status outreach: ${LEAD_STATUS_LABEL[parseLeadStatus(v) || 'NEW']}`
                   )
                 }
-                title="Status prospek"
+                title="Status outreach"
                 className="w-full h-8 px-2 border border-[#B0C4CF] rounded-md text-xs bg-white"
               >
                 {LEAD_STATUSES.map((s) => (

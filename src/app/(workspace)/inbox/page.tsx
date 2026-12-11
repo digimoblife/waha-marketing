@@ -9,7 +9,7 @@ import InboxChatPanel from '@/components/inbox/InboxChatPanel';
 import MerchantInspector from '@/components/inbox/MerchantInspector';
 import ReminderModal from '@/components/inbox/ReminderModal';
 import EscalationTicketModal from '@/components/inbox/EscalationTicketModal';
-import NewChatModal from '@/components/NewChatModal';
+import NewChatPickerModal from '@/components/inbox/NewChatPickerModal';
 import ImportContactModal from '@/components/ImportContactModal';
 import { extractStanzaId } from '@/lib/msg-cache';
 import { sanitizePhone } from '@/lib/phone';
@@ -576,12 +576,13 @@ function InboxWorkspaceInner() {
         />
       )}
 
-      <NewChatModal
+      <NewChatPickerModal
         isOpen={isNewChatOpen}
         onClose={() => setIsNewChatOpen(false)}
-        onChatCreated={(chatId) => {
-          fetchContacts();
-          handleSelectChat(chatId);
+        onPick={(picked) => {
+          // Pastikan profil kontak langsung tersedia walau di luar 200 kontak yang dimuat.
+          setContacts((prev) => (prev.some((c) => c.id === picked.id) ? prev : [picked, ...prev]));
+          handleSelectChat(picked.jid);
         }}
       />
 
