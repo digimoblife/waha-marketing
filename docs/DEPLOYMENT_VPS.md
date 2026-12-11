@@ -49,19 +49,47 @@ ssh vps 'cd /opt/waha-marketing && git pull --ff-only origin main && docker comp
 
 Penjelasan:
 - `git pull --ff-only` menolak merge otomatis; bila gagal, ada perubahan lokal di server (periksa `git status`).
+- Jika rilis mengubah `prisma/schema.prisma`, jalankan dulu langkah "Bila skema Prisma berubah" di bawah sebelum perintah ini.
 - `up -d --build web` hanya membangun ulang & me-restart container `web`. `postgres` dan `waha` tidak disentuh, sehingga sesi WhatsApp tetap tersambung.
 - Build multi-stage (`Dockerfile`) menjalankan `prisma generate` dan `next build`; butuh beberapa menit dan RAM cukup.
 
 ### Bila skema Prisma berubah
 
-Setelah container `web` naik, sinkronkan skema dari dalam container yang sedang berjalan atau dari host dengan Node:
+Container `web` hanya berisi hasil build *standalone*: **tidak ada Prisma CLI maupun folder `scripts/`**, jadi `docker compose exec web npx prisma db push` tidak bisa dipakai. Gunakan container sekali-pakai dari stage `builder` di `Dockerfile`, yang berisi seluruh `node_modules`, `prisma/`, dan `scripts/`. Lapisan build-nya sudah ter-cache dari build `web`, jadi cepat.
+
+Urutan aman (jalankan di VPS, dalam `/opt/waha-marketing`, **sebelum** `up -d --build web` agar kode baru tidak naik sebelum kolomnya ada):
 
 ```bash
-ssh vps 'cd /opt/waha-marketing && docker compose -f docker-compose.prod.yml exec web npx prisma db push'
-ssh vps 'cd /opt/waha-marketing && docker compose -f docker-compose.prod.yml exec web node scripts/setup-pgvector-indexes.mjs'
+cd /opt/waha-marketing
+git pull --ff-only origin main
+
+# 1. Backup DB (kredensial diambil dari env container postgres)
+mkdir -p ~/backups
+docker exec waha-marketing-postgres sh -c 'pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' \
+  | gzip > ~/backups/waha-$(date +%F-%H%M).sql.gz
+
+# 2. Bangun image migrator & ambil DATABASE_URL dari container web
+docker build -q --target builder -t waha-marketing-migrator .
+DB=$(docker exec waha-marketing-web printenv DATABASE_URL)
+NET=waha-marketing_waha-marketing-net
+migrate() { docker run --rm --network "$NET" -e DATABASE_URL="$DB" waha-marketing-migrator "$@"; }
+
+# 3. Dry-run: tampilkan SQL yang akan dijalankan (tidak mengubah apa pun)
+migrate npx prisma migrate diff --from-url "$DB" --to-schema-datamodel prisma/schema.prisma --script
+
+# 4. Terapkan: prisma db push + indeks pgvector + backfill data (npm run db:push)
+migrate npm run db:push
+
+# 5. Baru bangun & restart web
+docker compose -f docker-compose.prod.yml up -d --build web
 ```
 
-> `prisma db push` dapat menghapus kolom/tabel bila skema menghilangkannya. **Backup dahulu** (bagian 6) sebelum mengubah skema yang destruktif.
+Catatan:
+- Periksa output dry-run (langkah 3). Bila ada `DROP COLUMN`/`DROP TABLE`, `prisma db push` akan **berhenti** dan meminta `--accept-data-loss`; jangan tambahkan flag itu sebelum backup diverifikasi dan perubahannya memang disengaja.
+- `npm run db:push` = `prisma db push` → `scripts/setup-pgvector-indexes.mjs` → `scripts/backfill-contact-type.mjs`. Ketiganya idempoten, aman diulang ("already in sync", backfill 0 baris).
+- Script backfill/data baru di `scripts/` otomatis ikut terbawa karena image migrator dibangun dari kode yang sama.
+- Nama network berasal dari project compose `waha-marketing` + network `waha-marketing-net`. Bila berbeda, cek dengan `docker inspect waha-marketing-web --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}'`.
+- Image migrator boleh dihapus setelahnya: `docker image rm waha-marketing-migrator`.
 
 ## 4. Inisialisasi Database (pertama kali)
 
@@ -69,8 +97,11 @@ ssh vps 'cd /opt/waha-marketing && docker compose -f docker-compose.prod.yml exe
 cd /opt/waha-marketing
 docker compose -f docker-compose.prod.yml up -d postgres
 docker compose -f docker-compose.prod.yml up -d --build web
-docker compose -f docker-compose.prod.yml exec web npx prisma db push
-docker compose -f docker-compose.prod.yml exec web node scripts/setup-pgvector-indexes.mjs
+docker build -q --target builder -t waha-marketing-migrator .
+DB=$(docker exec waha-marketing-web printenv DATABASE_URL)
+docker run --rm --network waha-marketing_waha-marketing-net -e DATABASE_URL="$DB" \
+  waha-marketing-migrator npm run db:push
+docker compose -f docker-compose.prod.yml restart web
 ```
 
 Memigrasikan data lama dari SQLite lokal (opsional): `npm run db:migrate-sqlite` dijalankan dengan `DATABASE_URL` mengarah ke Postgres VPS.
@@ -90,9 +121,9 @@ Lalu uji manual: login, buka `/inbox`, pastikan status sesi WAHA `WORKING`, kiri
 Backup Postgres:
 
 ```bash
-ssh vps 'docker exec waha-marketing-postgres pg_dump -U "$POSTGRES_USER" "$POSTGRES_DB"' > backup-$(date +%F).sql
+ssh vps "docker exec waha-marketing-postgres sh -c 'pg_dump -U \"\$POSTGRES_USER\" \"\$POSTGRES_DB\"'" > backup-$(date +%F).sql
 ```
-(jalankan di server, atau ganti `$POSTGRES_*` dengan nilai dari `.env` server.)
+(Kredensial dibaca dari env container `postgres`; `.env` server tidak selalu memuat `POSTGRES_USER`.)
 
 Yang perlu ikut dibackup: dump DB, `/opt/waha-marketing/.env`, `waha_sessions/` (agar tidak perlu scan QR ulang), dan `public/uploads/`.
 
@@ -122,7 +153,7 @@ Setelah stabil, kembali ke `main` dengan `git checkout main` begitu perbaikan su
 
 ## 9. Pemecahan Masalah
 
-- **`web` crash-loop / 502 dari Nginx**: cek `docker logs waha-marketing-web`; penyebab umum `DATABASE_URL` salah (host harus `postgres`) atau skema belum di-push.
+- **`web` crash-loop / 502 dari Nginx**: cek `docker logs waha-marketing-web`; penyebab umum `DATABASE_URL` salah (host harus `postgres`) atau skema belum di-push (lihat "Bila skema Prisma berubah"; error Prisma `P2022` = kolom belum ada).
 - **Sesi WA offline setelah deploy**: pastikan `waha` tidak ikut di-recreate (gunakan `up -d --build web`, bukan tanpa nama service) dan `./waha_sessions` terpasang. Bila tetap offline, scan ulang QR di `/settings`.
 - **Webhook pesan tidak masuk**: `WHATSAPP_HOOK_URL` di compose harus `http://web:3050/api/webhook` dan container `web` sehat.
 - **Media tidak tampil**: periksa `NEXT_PUBLIC_APP_URL` (harus domain https produksi) dan izin tulis `public/uploads` (user container `nextjs`, uid 1001).
