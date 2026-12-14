@@ -305,15 +305,15 @@ function screenFunnel() {
   var stages = [
     ['Baru', 820, '#B0C4CF', 'Diimpor, belum dikirimi'],
     ['Dihubungi', 600, '#7C63C9', 'Pesan pertama terkirim'],
-    ['Membalas', 180, '#5B3FA8', 'Ada balasan masuk', true],
+    ['Membalas', 180, '#5B3FA8', 'Ada balasan masuk'],
     ['Tertarik', 64, '#00688E', 'Ditandai operator / AI'],
-    ['Jadi Merchant', 19, '#0D6945', 'Sudah daftar toko', true]
+    ['Jadi Merchant', 19, '#0D6945', 'Sudah daftar toko']
   ];
   var max = stages[0][1];
   var funnel = stages.map(function (s, i) {
     var conv = i > 0 ? Math.round(s[1] / stages[i - 1][1] * 100) + '% dari tahap sebelumnya' : '';
     return '<div style="display:grid;grid-template-columns:130px 1fr 170px;gap:12px;align-items:center">'
-      + '<div><b style="font-size:12.5px">' + s[0] + '</b><div class="muted">' + s[3] + '</div>' + (s[4] ? '<span class="chip sup new" style="font-size:9.5px;padding:0 4px;margin-top:3px;outline-offset:1px">data baru</span>' : '') + '</div>'
+      + '<div><b style="font-size:12.5px">' + s[0] + '</b><div class="muted">' + s[3] + '</div>' + '</div>'
       + '<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:26px;background:#F4F8FA;border-radius:6px;overflow:hidden"><div style="height:100%;width:' + Math.max(2, s[1] / max * 100) + '%;background:' + s[2] + ';border-radius:6px"></div></div><b style="width:36px;font-size:13px">' + s[1] + '</b></div>'
       + '<div class="muted" style="font-size:11.5px">' + conv + '</div></div>';
   }).join('');
@@ -353,7 +353,7 @@ function screenFunnel() {
     + '<div class="body" style="display:flex;flex-direction:column;gap:20px">'
     + '<div style="display:flex;flex-wrap:wrap;gap:12px">' + kpi + '</div>'
     + '<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">'
-    + '<section class="card" style="flex:3 1 560px;min-width:0"><div class="ch"><h3>Tahapan Funnel</h3><p>Label "data baru" = perlu pencatatan tambahan di sistem.</p></div><div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px">' + funnel
+    + '<section class="card" style="flex:3 1 560px;min-width:0"><div class="ch"><h3>Tahapan Funnel</h3><p>Dihitung dari pesan, status Outreach, dan tanggal kontak dijadikan merchant.</p></div><div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px">' + funnel
     + '<div style="display:grid;grid-template-columns:130px 1fr 170px;gap:12px;align-items:center;padding-top:10px;border-top:1px dashed #D1DEE5"><div><b style="font-size:12.5px">Tidak Lanjut</b><div class="muted">Menolak / minta berhenti</div></div><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:26px;background:#F4F8FA;border-radius:6px;overflow:hidden"><div style="height:100%;width:5%;background:#9E1F23;border-radius:6px"></div></div><b style="width:36px;font-size:13px">41</b></div><div class="muted" style="font-size:11.5px">tidak dikirimi lagi</div></div></div></section>'
     + '<section class="card" style="flex:2 1 380px;min-width:0;overflow:hidden"><div class="ch"><h3>Perlu Ditindaklanjuti</h3><p>Klik untuk membuka chat di Inbox Outreach.</p></div>' + todo + '</section></div>'
     + '<section class="card" style="overflow:hidden"><div class="ch"><h3>Per Campaign</h3><p>Pesan ajakan mana yang paling berhasil.</p></div><div style="overflow-x:auto">' + camp + '</div></section>'
