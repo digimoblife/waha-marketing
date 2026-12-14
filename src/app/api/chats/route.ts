@@ -8,11 +8,23 @@ import { getWorkspaceSettings } from '@/lib/settings';
 import { cancelStoredChatTurns } from '@/lib/agent/turn-worker';
 import { PRIMARY_SESSION, chatJid, chatKey, chatSession } from '@/lib/chat-key';
 import { isAiAllowedForSession } from '@/lib/whatsapp-numbers';
+import { canViewerAccessChat, getViewer, getWorkspaceSessions, routeOutreachContact } from '@/lib/workspace';
+
+const OUTREACH_ROUTING_ERRORS: Record<string, string> = {
+  NO_NUMBER: 'Belum ada nomor WhatsApp di workspace Outreach. Minta Admin menambahkannya di Pengaturan › Nomor WhatsApp.',
+  ALL_PAUSED: 'Semua nomor Outreach sedang dijeda WhatsApp. Coba lagi setelah jedanya selesai.',
+  STICKY_PAUSED: 'Nomor Outreach yang biasa menghubungi kontak ini sedang dijeda WhatsApp. Coba lagi setelah jedanya selesai.',
+};
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+const isGroupJid = (jid: string) => jid.endsWith('@g.us');
+
+export async function GET(req: NextRequest) {
   try {
+    const viewer = await getViewer(req);
+    if (!viewer) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+
     // 1. Auto-heal any stray @s.whatsapp.net chats
     const sNetChats = await prisma.chat.findMany({
       where: { id: { endsWith: '@s.whatsapp.net' }, agentTurnJobs: { none: {} } },
@@ -41,7 +53,10 @@ export async function GET() {
     // 3. Auto-heal & merge any split @lid vs @c.us chats/contacts
     await healDuplicateLidChats(prisma);
 
+    // Inbox hanya berisi chat dari nomor milik workspace yang sedang dibuka.
+    const workspaceSessions = await getWorkspaceSessions(viewer.workspace);
     const chats = await prisma.chat.findMany({
+      where: { session: { in: workspaceSessions } },
       include: {
         contact: true,
         assignee: {
@@ -74,7 +89,7 @@ export async function GET() {
       c.session === PRIMARY_SESSION ? c : { ...c, numberLabel: labels.get(c.session) || c.session }
     );
 
-    return NextResponse.json({ chats: withLabels });
+    return NextResponse.json({ chats: withLabels, workspace: viewer.workspace });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -83,6 +98,8 @@ export async function GET() {
 // POST: Open/Create chat and reset unread count
 export async function POST(req: NextRequest) {
   try {
+    const viewer = await getViewer(req);
+    if (!viewer) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const body = await req.json();
     const rawChatId = body.chatId;
 
@@ -91,7 +108,7 @@ export async function POST(req: NextRequest) {
     }
 
     // id chat bisa berprefix sesi ("<sesi>|<JID>"); tanpa prefix berarti nomor utama.
-    const session = chatSession(String(rawChatId));
+    let session = chatSession(String(rawChatId));
     let jid = normalizeJid(chatJid(String(rawChatId)));
     if (isLid(jid)) {
       const resolved = resolveLidToPhone(jid);
@@ -114,7 +131,29 @@ export async function POST(req: NextRequest) {
     if (contact?.jid && contact.jid.endsWith('@c.us')) {
       jid = contact.jid;
     }
+
+    // JID polos (dari Chat Baru, Database, atau tautan) di workspace Outreach belum punya chat:
+    // pilih nomor Outreach untuk kontak ini (nomor lamanya bila pernah dihubungi).
+    const hasSessionPrefix = String(rawChatId) !== chatJid(String(rawChatId));
+    if (!hasSessionPrefix && viewer.workspace === 'OUTREACH' && !isGroupJid(jid)) {
+      const existingPrimary = await prisma.chat.findUnique({ where: { id: jid }, select: { id: true } });
+      if (!existingPrimary || viewer.role !== 'ADMIN') {
+        const routed = await routeOutreachContact(jid);
+        if (!routed.ok) {
+          return NextResponse.json({ error: OUTREACH_ROUTING_ERRORS[routed.reason] }, { status: 409 });
+        }
+        session = routed.session;
+      }
+    }
     const chatId = chatKey(session, jid);
+
+    const existingChat = await prisma.chat.findUnique({ where: { id: chatId }, select: { session: true } });
+    const allowed = existingChat
+      ? await canViewerAccessChat(viewer, chatId)
+      : viewer.role === 'ADMIN' || (await getWorkspaceSessions(viewer.workspace)).includes(session);
+    if (!allowed) {
+      return NextResponse.json({ error: 'Chat ini milik workspace lain' }, { status: 403 });
+    }
 
     const displayName = contact?.name || contact?.pushName || phone;
     const settings = await getWorkspaceSettings();
@@ -161,6 +200,8 @@ export async function POST(req: NextRequest) {
 // PATCH: Update chat status, agentMode (single or bulk), assigneeId, or follow-up reminder
 export async function PATCH(req: NextRequest) {
   try {
+    const viewer = await getViewer(req);
+    if (!viewer) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const body = await req.json();
 
     // Bulk per-chat AI ON/OFF toggle from Inbox list
@@ -174,9 +215,13 @@ export async function PATCH(req: NextRequest) {
         await Promise.all(ids.map(cancelStoredChatTurns));
       }
 
+      // Hanya chat di workspace yang sedang dibuka; AI hanya boleh dinyalakan di nomor Support.
+      const scopeSessions = await getWorkspaceSessions(viewer.workspace);
+      const aiSessions = targetMode === 'AI_ACTIVE' ? await getWorkspaceSessions('SUPPORT') : scopeSessions;
       const result = await prisma.chat.updateMany({
         where: {
           isGroup: false,
+          session: { in: scopeSessions.filter((x) => aiSessions.includes(x)) },
           ...(ids && ids.length > 0 ? { id: { in: ids } } : {}),
         },
         data: {
@@ -201,6 +246,9 @@ export async function PATCH(req: NextRequest) {
     }
 
     const chatId = normalizeJid(rawChatId);
+    if (!(await canViewerAccessChat(viewer, chatId))) {
+      return NextResponse.json({ error: 'Chat ini milik workspace lain' }, { status: 403 });
+    }
     const data: any = {};
 
     if (status !== undefined) {
@@ -217,6 +265,15 @@ export async function PATCH(req: NextRequest) {
     if (agentMode !== undefined) {
       if (!['AI_ACTIVE', 'STEP_BY_STEP', 'WAITING_TECH', 'HUMAN_TAKEOVER'].includes(agentMode)) {
         return NextResponse.json({ error: 'Invalid agentMode' }, { status: 400 });
+      }
+      if (agentMode !== 'HUMAN_TAKEOVER') {
+        const target = await prisma.chat.findUnique({ where: { id: chatId }, select: { session: true } });
+        if (target && !(await isAiAllowedForSession(target.session))) {
+          return NextResponse.json(
+            { error: 'AI belum tersedia untuk nomor di luar workspace Support. Chat ini ditangani operator.' },
+            { status: 400 }
+          );
+        }
       }
       data.agentMode = agentMode;
       if (agentMode === 'HUMAN_TAKEOVER') {
@@ -281,6 +338,10 @@ export async function DELETE(req: NextRequest) {
     }
 
     const chatId = normalizeJid(rawChatId);
+    const viewer = await getViewer(req);
+    if (!viewer || !(await canViewerAccessChat(viewer, chatId))) {
+      return NextResponse.json({ error: 'Chat ini milik workspace lain' }, { status: 403 });
+    }
     const sNetId = chatId.endsWith('@c.us') ? chatId.replace(/@c\.us$/, '@s.whatsapp.net') : null;
 
     if (mode === 'delete_chat') {

@@ -17,6 +17,29 @@ export default function UsersPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<'OPERATOR' | 'ADMIN'>('OPERATOR');
+  const [workspace, setWorkspace] = useState<'SUPPORT' | 'OUTREACH'>('SUPPORT');
+  const [savingWsId, setSavingWsId] = useState<string | null>(null);
+
+  // Operator hanya melihat workspace-nya; pindah workspace berlaku paling lambat ~15 detik.
+  const changeWorkspace = async (u: any, next: string) => {
+    if (next === u.workspace) return;
+    setSavingWsId(u.id);
+    try {
+      const res = await fetch(`/api/admin/users/${u.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workspace: next }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal memindahkan workspace');
+      setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, workspace: next } : x)));
+      notify(`${u.name} sekarang di workspace ${next === 'SUPPORT' ? 'Support' : 'Outreach'}`);
+    } catch (err: any) {
+      notify(err.message);
+    } finally {
+      setSavingWsId(null);
+    }
+  };
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,7 +68,7 @@ export default function UsersPage() {
       const res = await fetch('/api/admin/users', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, username, password, role }),
+        body: JSON.stringify({ name, username, password, role, workspace }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Gagal membuat user');
@@ -55,6 +78,7 @@ export default function UsersPage() {
       setUsername('');
       setPassword('');
       setRole('OPERATOR');
+      setWorkspace('SUPPORT');
       notify(`Akun ${data.user.name} berhasil ditambahkan`);
       fetchUsers();
     } catch (err: any) {
@@ -93,6 +117,7 @@ export default function UsersPage() {
                   <th className="py-2.5 px-4">Nama</th>
                   <th className="py-2.5 px-4">Username</th>
                   <th className="py-2.5 px-4">Role</th>
+                  <th className="py-2.5 px-4">Workspace</th>
                   <th className="py-2.5 px-4">Status</th>
                   <th className="py-2.5 px-4">Obrolan Di-assign</th>
                   <th className="py-2.5 px-4">Dibuat</th>
@@ -102,7 +127,7 @@ export default function UsersPage() {
               <tbody className="divide-y divide-[#E8EFF3]">
                 {loading ? (
                   <tr>
-                    <td colSpan={7} className="py-10 text-center text-xs text-[#809AA8]">
+                    <td colSpan={8} className="py-10 text-center text-xs text-[#809AA8]">
                       <Loader2 className="w-4 h-4 animate-spin inline mr-2" />
                       Memuat daftar tim...
                     </td>
@@ -122,6 +147,25 @@ export default function UsersPage() {
                         >
                           {u.role}
                         </span>
+                      </td>
+                      <td className="py-3 px-4">
+                        {u.role === 'ADMIN' ? (
+                          <span className="text-[11.5px] text-[#809AA8]">Semua (bisa berpindah)</span>
+                        ) : (
+                          <div className="flex items-center gap-1.5">
+                            <Select
+                              value={u.workspace || 'SUPPORT'}
+                              onChange={(v) => changeWorkspace(u, v)}
+                              disabled={savingWsId === u.id}
+                              title={`Workspace ${u.name}`}
+                              className="h-7 px-2 border border-[#B0C4CF] rounded-md text-[12px] bg-white focus:outline-none focus:border-[#00688E]"
+                            >
+                              <option value="SUPPORT">Support</option>
+                              <option value="OUTREACH">Outreach</option>
+                            </Select>
+                            {savingWsId === u.id && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#809AA8]" />}
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <span
@@ -256,6 +300,21 @@ export default function UsersPage() {
                     <option value="ADMIN">ADMIN (Akses Penuh + Monitoring & Pengaturan)</option>
                   </Select>
                 </div>
+
+                {role === 'OPERATOR' && (
+                  <div>
+                    <label className="block text-xs font-semibold text-[#0F232E] mb-1">Workspace</label>
+                    <Select
+                      value={workspace}
+                      onChange={(v) => setWorkspace(v as 'SUPPORT' | 'OUTREACH')}
+                      className="w-full h-9 px-3 border border-[#B0C4CF] rounded-md text-[13px] bg-white focus:outline-none focus:border-[#00688E]"
+                    >
+                      <option value="SUPPORT">Support (chat & broadcast merchant, tiket eskalasi)</option>
+                      <option value="OUTREACH">Outreach (calon seller, broadcast & funnel outreach)</option>
+                    </Select>
+                    <p className="text-[11px] text-[#809AA8] mt-1">Operator hanya melihat workspace ini.</p>
+                  </div>
+                )}
               </div>
 
               <div className="px-4 py-3 border-t border-[#D1DEE5] bg-[#F4F8FA] flex justify-end gap-2">

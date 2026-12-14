@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { Search, MessageSquare, Store, UserPlus, Send, FileText, LayoutDashboard, Activity, Users, Settings, QrCode, LifeBuoy, Bot, BookOpen, PlayCircle } from 'lucide-react';
 import { useWorkspace } from './WorkspaceContext';
+import { pageWorkspace } from '@/lib/workspace-shared';
 
 interface CommandPaletteProps {
   isOpen: boolean;
@@ -12,7 +13,7 @@ interface CommandPaletteProps {
 
 export default function CommandPalette({ isOpen, onClose }: CommandPaletteProps) {
   const router = useRouter();
-  const { currentUser, openQRModal, updateBotSwitch } = useWorkspace();
+  const { currentUser, openQRModal, updateBotSwitch, activeWorkspace } = useWorkspace();
   const [query, setQuery] = useState('');
   const [contacts, setContacts] = useState<any[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -40,11 +41,19 @@ export default function CommandPalette({ isOpen, onClose }: CommandPaletteProps)
 
   const isAdmin = currentUser?.role === 'ADMIN';
 
-  const navActions = [
+  // Operator hanya ditawari halaman workspace-nya; Admin melihat semua (membuka halaman workspace
+  // lain otomatis memindahkan Admin ke workspace itu).
+  const canOpen = (href: string) => {
+    const ws = pageWorkspace(href);
+    return isAdmin || !ws || ws === activeWorkspace;
+  };
+  const allNavActions = [
     { label: 'Buka Inbox & Chat', hint: 'Halaman', icon: MessageSquare, run: () => router.push('/inbox') },
     { label: 'Buka Tiket Eskalasi & Memori Kasus', hint: 'CS Agent', icon: LifeBuoy, run: () => router.push('/issues') },
     { label: 'Buka Database Merchant', hint: 'Halaman', icon: Store, run: () => router.push('/merchants') },
     { label: 'Buka Database Outreach', hint: 'Halaman', icon: UserPlus, run: () => router.push('/outreach') },
+    { label: 'Buka Funnel Outreach', hint: 'Outreach', icon: UserPlus, run: () => router.push('/funnel') },
+    { label: 'Buka Panduan Reachout Aman', hint: 'Outreach', icon: BookOpen, run: () => router.push('/reachout-guide') },
     { label: 'Buka Broadcast & Campaign', hint: 'Marketing', icon: Send, run: () => router.push('/broadcast') },
     { label: 'Buka Template Pesan', hint: 'Marketing', icon: FileText, run: () => router.push('/templates') },
     { label: 'Buka Panduan & Dokumentasi', hint: 'Bantuan', icon: BookOpen, run: () => router.push('/panduan') },
@@ -62,6 +71,14 @@ export default function CommandPalette({ isOpen, onClose }: CommandPaletteProps)
       : []),
     { label: 'Kelola Koneksi & QR WAHA', hint: 'Engine', icon: QrCode, run: () => openQRModal() },
   ];
+  const HREF_BY_LABEL: Record<string, string> = {
+    'Buka Tiket Eskalasi & Memori Kasus': '/issues',
+    'Buka Database Merchant': '/merchants',
+    'Buka Database Outreach': '/outreach',
+    'Buka Funnel Outreach': '/funnel',
+    'Buka Panduan Reachout Aman': '/reachout-guide',
+  };
+  const navActions = allNavActions.filter((a) => !HREF_BY_LABEL[a.label] || canOpen(HREF_BY_LABEL[a.label]));
 
   const q = query.trim().toLowerCase();
   const filteredNav = navActions.filter(

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyAuthToken, AUTH_COOKIE_NAME } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
+import { WORKSPACE_COOKIE } from '@/lib/workspace-shared';
+import { isWorkspace } from '@/lib/whatsapp-numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,10 +26,17 @@ export async function GET(req: NextRequest) {
         name: true,
         role: true,
         isActive: true,
+        workspace: true,
       },
     });
+    if (!user) return NextResponse.json({ user: null });
 
-    return NextResponse.json({ user });
+    // Admin memilih workspace lewat switcher (cookie); operator selalu di workspace akunnya.
+    const cookieWs = req.cookies.get(WORKSPACE_COOKIE)?.value;
+    const activeWorkspace =
+      user.role === 'ADMIN' ? (isWorkspace(cookieWs) ? cookieWs : 'SUPPORT') : isWorkspace(user.workspace) ? user.workspace : 'SUPPORT';
+
+    return NextResponse.json({ user: { ...user, activeWorkspace } });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }

@@ -46,7 +46,7 @@ export async function PATCH(
     if (action === 'pause') {
       const updated = await prisma.broadcastCampaign.update({
         where: { id: params.id },
-        data: { status: 'PAUSED' },
+        data: { status: 'PAUSED', statusNote: null },
       });
       return NextResponse.json({ ok: true, campaign: updated });
     }
@@ -54,7 +54,7 @@ export async function PATCH(
     if (action === 'resume' || action === 'start') {
       const updated = await prisma.broadcastCampaign.update({
         where: { id: params.id },
-        data: { status: 'RUNNING' },
+        data: { status: 'RUNNING', statusNote: null },
       });
       triggerBroadcastWorker(params.id);
       return NextResponse.json({ ok: true, campaign: updated });

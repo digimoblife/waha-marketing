@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { NextRequest } from 'next/server';
+import { authedRequest } from './fixtures/auth-request.ts';
 import { PrismaClient } from '@prisma/client';
 
 const basePgUrl =
@@ -70,7 +71,7 @@ const hook = (payload: any, event = 'message.any') =>
   );
 const getMessages = async (chatId: string) =>
   (await (
-    await messagesGET(new NextRequest(`http://localhost/api/messages?chatId=${encodeURIComponent(chatId)}`))
+    await messagesGET(await authedRequest(`http://localhost/api/messages?chatId=${encodeURIComponent(chatId)}`))
   ).json()).messages as any[];
 
 test('S-01: undownloadable WAHA media is never sent to the browser and is not re-fetched every poll', async () => {

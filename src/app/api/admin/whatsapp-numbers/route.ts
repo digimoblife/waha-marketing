@@ -25,7 +25,7 @@ export async function GET() {
   try {
     await ensurePrimaryNumber();
     const [rows, sessions] = await Promise.all([
-      prisma.whatsappNumber.findMany({ orderBy: [{ workspace: 'desc' }, { createdAt: 'asc' }] }),
+      prisma.whatsappNumber.findMany({ where: { archivedAt: null }, orderBy: [{ workspace: 'desc' }, { createdAt: 'asc' }] }),
       waha.listSessions(),
     ]);
     const bySession = new Map((sessions || []).map((s) => [s.name, s]));
@@ -47,7 +47,7 @@ export async function GET() {
     );
 
     const since = startOfTodayWib();
-    const fresh = await prisma.whatsappNumber.findMany({ orderBy: [{ workspace: 'desc' }, { createdAt: 'asc' }] });
+    const fresh = await prisma.whatsappNumber.findMany({ where: { archivedAt: null }, orderBy: [{ workspace: 'desc' }, { createdAt: 'asc' }] });
     const numbers = await Promise.all(
       fresh.map(async (r) => {
         const live = bySession.get(r.session);
@@ -82,7 +82,7 @@ export async function POST(req: NextRequest) {
     const workspace = body.workspace;
     if (!label) return NextResponse.json({ error: 'Nama nomor wajib diisi' }, { status: 400 });
     if (!isWorkspace(workspace)) return NextResponse.json({ error: 'Workspace tidak valid' }, { status: 400 });
-    if (await prisma.whatsappNumber.findFirst({ where: { label: { equals: label, mode: 'insensitive' } } })) {
+    if (await prisma.whatsappNumber.findFirst({ where: { archivedAt: null, label: { equals: label, mode: 'insensitive' } } })) {
       return NextResponse.json({ error: 'Nama nomor sudah dipakai' }, { status: 409 });
     }
 

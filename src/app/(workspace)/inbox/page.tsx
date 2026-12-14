@@ -27,6 +27,7 @@ function InboxWorkspaceInner() {
     openQRModal,
     refreshWorkspaceMeta,
     notify,
+    activeWorkspace,
   } = useWorkspace();
 
   const [availabilityReason, setAvailabilityReason] = useState<string | null>(null);
@@ -212,18 +213,36 @@ function InboxWorkspaceInner() {
       );
 
       try {
-        await fetch('/api/chats', {
+        const res = await fetch('/api/chats', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ chatId }),
         });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          // Mis. belum ada nomor Outreach atau semua nomor sedang dijeda WhatsApp.
+          if (activeChatIdRef.current === chatId) {
+            activeChatIdRef.current = null;
+            setSelectedChatId(null);
+            setMobileChatOpen(false);
+          }
+          notify(data.error || 'Gagal membuka obrolan');
+          return;
+        }
+        // Di workspace Outreach, server memilih nomor pengirim sehingga id chat bisa berubah
+        // dari JID polos menjadi "<nomor>|<JID>".
+        const realId: string | undefined = data.chat?.id;
+        if (realId && realId !== chatId && activeChatIdRef.current === chatId) {
+          activeChatIdRef.current = realId;
+          setSelectedChatId(realId);
+        }
         await fetchChats();
         refreshWorkspaceMeta();
       } catch (err) {
         console.error('Select chat error:', err);
       }
     },
-    [fetchChats, refreshWorkspaceMeta]
+    [fetchChats, refreshWorkspaceMeta, notify]
   );
 
   // Support deep link ?jid=xxx or ?phone=xxx from Merchants / Overview / Bell
@@ -455,7 +474,8 @@ function InboxWorkspaceInner() {
                       : 'Agentic CS diaktifkan kembali untuk obrolan ini'
                   );
                 }}
-                onOpenTicket={() => setIsTicketOpen(true)}
+                // Tiket eskalasi hanya ada di workspace Support.
+                onOpenTicket={activeWorkspace === 'SUPPORT' ? () => setIsTicketOpen(true) : undefined}
                 onSendMessage={handleSendMessage}
               />
             </div>

@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 // POST: minta kode tautan untuk login lewat nomor telepon (alternatif scan QR).
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    const row = await prisma.whatsappNumber.findUnique({ where: { id: params.id }, select: { session: true } });
+    const row = await prisma.whatsappNumber.findFirst({ where: { id: params.id, archivedAt: null }, select: { session: true } });
     if (!row) return NextResponse.json({ error: 'Nomor tidak ditemukan' }, { status: 404 });
 
     const body = await req.json().catch(() => ({}));

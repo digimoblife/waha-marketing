@@ -169,6 +169,12 @@ Catatan:
 - Sesi utama lama dibuat dengan webhook per sesi (tanpa HMAC) di samping webhook global, sehingga setiap event terkirim dua kali. Setelah HMAC aktif, salinan per sesi itu ditolak `401` (log `[Webhook] Rejected`). Event-nya tetap masuk lewat webhook global, tetapi bersihkan dengan tombol **Samakan konfigurasi** pada nomor itu di Pengaturan › Nomor WhatsApp. Sesi di-restart sebentar dan tetap tertaut.
 - Status HMAC terlihat di kartu **Keamanan Webhook** pada Pengaturan › Nomor WhatsApp.
 
+### Setelah deploy workspace Support/Outreach (sekali)
+
+- Semua operator lama otomatis masuk workspace **Support**. Pindahkan tim Outreach lewat kolom Workspace di **Manajemen Tim**; perubahan berlaku paling lambat ~15 detik tanpa perlu login ulang.
+- Broadcast Outreach butuh minimal satu nomor workspace Outreach. Campaign Outreach yang masih berjalan saat deploy akan dijeda otomatis dengan alasan "belum ada nomor WhatsApp di workspace Outreach" sampai nomornya ditambahkan.
+- Klik **Samakan konfigurasi** pada setiap nomor agar sesi lama ikut mengabaikan event grup (pesan grup juga sudah dibuang di webhook, jadi langkah ini hanya mengurangi lalu lintas).
+
 ## 9. Pemecahan Masalah
 
 - **`web` crash-loop / 502 dari Nginx**: cek `docker logs waha-marketing-web`; penyebab umum `DATABASE_URL` salah (host harus `postgres`) atau skema belum di-push (lihat "Bila skema Prisma berubah"; error Prisma `P2022` = kolom belum ada).

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
+import type { WorkspaceId } from '@/lib/workspace-shared';
 
 export interface CurrentUser {
   id: string;
@@ -8,6 +9,8 @@ export interface CurrentUser {
   name: string;
   role: 'ADMIN' | 'OPERATOR' | string;
   isActive: boolean;
+  /** Workspace akun operator. Admin tidak terikat workspace. */
+  workspace?: WorkspaceId;
 }
 
 export interface ReminderItem {
@@ -22,6 +25,9 @@ export type BotSwitchState = 'OFF' | 'ON_ALWAYS' | 'ON_OUTSIDE_HOURS';
 
 interface WorkspaceContextValue {
   currentUser: CurrentUser | null;
+  /** Workspace yang sedang dibuka (Support / Outreach). */
+  activeWorkspace: WorkspaceId;
+  setActiveWorkspace: (ws: WorkspaceId) => void;
   sessionStatus: string;
   sessionMe: { id: string; pushName?: string } | null;
   unreadCount: number;
@@ -59,6 +65,7 @@ export function WorkspaceProvider({
   onToast: (msg: string) => void;
 }) {
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const [activeWorkspace, setActiveWorkspace] = useState<WorkspaceId>('SUPPORT');
   const [sessionStatus, setSessionStatus] = useState<string>('OFFLINE');
   const [sessionMe, setSessionMe] = useState<{ id: string; pushName?: string } | null>(null);
   const [unreadCount, setUnreadCount] = useState<number>(0);
@@ -146,7 +153,12 @@ export function WorkspaceProvider({
     fetch('/api/auth/me')
       .then((r) => r.json())
       .then((d) => {
-        if (d.user) setCurrentUser(d.user);
+        if (d.user) {
+          setCurrentUser(d.user);
+          if (d.user.activeWorkspace === 'OUTREACH' || d.user.activeWorkspace === 'SUPPORT') {
+            setActiveWorkspace(d.user.activeWorkspace);
+          }
+        }
       })
       .catch(() => null);
 
@@ -194,6 +206,8 @@ export function WorkspaceProvider({
     <WorkspaceContext.Provider
       value={{
         currentUser,
+        activeWorkspace,
+        setActiveWorkspace,
         sessionStatus,
         sessionMe,
         unreadCount,

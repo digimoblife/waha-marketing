@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { isWorkspace } from '@/lib/whatsapp-numbers';
 import { hashPassword, verifyAuthToken, AUTH_COOKIE_NAME } from '@/lib/auth';
 import { getRequestUser } from '@/lib/session-user';
 import { validateNewPassword } from '@/lib/password-policy';
@@ -14,11 +15,12 @@ export async function PATCH(
   try {
     const { id } = params;
     const body = await req.json();
-    const { name, role, isActive, password } = body;
+    const { name, role, isActive, password, workspace } = body;
 
     const data: any = {};
     if (name) data.name = name.trim();
     if (role && (role === 'ADMIN' || role === 'OPERATOR')) data.role = role;
+    if (isWorkspace(workspace)) data.workspace = workspace;
     if (typeof isActive === 'boolean') data.isActive = isActive;
     let passwordReset = false;
     if (password) {
@@ -51,6 +53,7 @@ export async function PATCH(
         username: true,
         name: true,
         role: true,
+        workspace: true,
         isActive: true,
         updatedAt: true,
       },

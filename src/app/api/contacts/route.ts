@@ -11,6 +11,7 @@ import {
   parseLeadStatus,
   resolveContactTypeChange,
 } from '@/lib/contact-type';
+import { getViewer } from '@/lib/workspace';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,6 +25,15 @@ export async function GET(req: NextRequest) {
     const isMerchant = searchParams.get('isMerchant') === 'true';
     const type = parseContactType(searchParams.get('type'));
     const leadStatus = parseLeadStatus(searchParams.get('leadStatus'));
+
+    // Operator hanya melihat daftar kontak workspace-nya: Support tidak membuka Database Outreach,
+    // Outreach tidak membuka Database Merchant.
+    const viewer = await getViewer(req);
+    if (!viewer) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (viewer.role !== 'ADMIN' && type) {
+      const forbidden = viewer.workspace === 'SUPPORT' ? 'LEAD' : 'MERCHANT';
+      if (type === forbidden) return NextResponse.json({ contacts: [] });
+    }
 
     const where: any = {};
     const and: any[] = [];

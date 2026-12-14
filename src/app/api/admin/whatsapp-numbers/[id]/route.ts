@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const row = await prisma.whatsappNumber.findUnique({ where: { id: params.id } });
-    if (!row) return NextResponse.json({ error: 'Nomor tidak ditemukan' }, { status: 404 });
+    if (!row || row.archivedAt) return NextResponse.json({ error: 'Nomor tidak ditemukan' }, { status: 404 });
 
     const body = await req.json().catch(() => ({}));
     const data: { label?: string; workspace?: string } = {};
@@ -20,7 +20,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
       const label = String(body.label).trim().slice(0, 40);
       if (!label) return NextResponse.json({ error: 'Nama nomor wajib diisi' }, { status: 400 });
       const dup = await prisma.whatsappNumber.findFirst({
-        where: { id: { not: row.id }, label: { equals: label, mode: 'insensitive' } },
+        where: { id: { not: row.id }, archivedAt: null, label: { equals: label, mode: 'insensitive' } },
       });
       if (dup) return NextResponse.json({ error: 'Nama nomor sudah dipakai' }, { status: 409 });
       data.label = label;
@@ -50,11 +50,11 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   }
 }
 
-// DELETE: logout & hapus sesi di WAHA, lalu hapus nomornya. Riwayat chat tetap tersimpan.
+// DELETE: logout & hapus sesi di WAHA, lalu arsipkan nomornya. Riwayat chat tetap di workspace-nya.
 export async function DELETE(req: NextRequest, { params }: { params: { id: string } }) {
   try {
     const row = await prisma.whatsappNumber.findUnique({ where: { id: params.id } });
-    if (!row) return NextResponse.json({ error: 'Nomor tidak ditemukan' }, { status: 404 });
+    if (!row || row.archivedAt) return NextResponse.json({ error: 'Nomor tidak ditemukan' }, { status: 404 });
     if (row.session === PRIMARY_SESSION) {
       return NextResponse.json({ error: 'Nomor utama tidak bisa dihapus' }, { status: 400 });
     }
@@ -64,7 +64,7 @@ export async function DELETE(req: NextRequest, { params }: { params: { id: strin
       const reason = removed.data?.message || removed.data?.error || `HTTP ${removed.status}`;
       return NextResponse.json({ error: `WAHA gagal menghapus sesi: ${reason}` }, { status: 502 });
     }
-    await prisma.whatsappNumber.delete({ where: { id: row.id } });
+    await prisma.whatsappNumber.update({ where: { id: row.id }, data: { archivedAt: new Date() } });
     forgetNumberWorkspace(row.session);
 
     const user = await getRequestUser(req);

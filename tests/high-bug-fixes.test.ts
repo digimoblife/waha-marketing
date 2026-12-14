@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { execSync } from 'node:child_process';
 import { NextRequest } from 'next/server';
+import { authedRequest } from './fixtures/auth-request.ts';
 import { PrismaClient } from '@prisma/client';
 
 import { extractStanzaId, isMessageProcessed, markMessageProcessed } from '../src/lib/msg-cache.ts';
@@ -52,7 +53,7 @@ const hook = (payload: any, event = 'message.any') =>
   );
 const getMessages = async (chatId: string) => {
   const res = await messagesGET(
-    new NextRequest(`http://localhost/api/messages?chatId=${encodeURIComponent(chatId)}`)
+    await authedRequest(`http://localhost/api/messages?chatId=${encodeURIComponent(chatId)}`)
   );
   return (await res.json()).messages as any[];
 };
@@ -91,24 +92,22 @@ test('T-01: operator sending the same text twice from the phone keeps both', asy
   assert.equal(await prisma.message.count({ where: { chatId, body: 'Terima kasih' } }), 2);
 });
 
-test('T-02: consecutive group messages from one participant are all stored', async () => {
+test('T-02: group messages are ignored (group chats are not used)', async () => {
   const group = '120363000000000099@g.us';
   const participant = '6281234567009@c.us';
-  for (let i = 1; i <= 3; i++) {
-    const stanza = `3EB0GROUPMSG${i}`;
-    const res = await hook({
-      id: `false_${group}_${stanza}_${participant}`,
-      from: group,
-      participant,
-      fromMe: false,
-      body: `pesan grup ${i}`,
-      timestamp: now(),
-      _data: { key: { id: stanza, participant } },
-    });
-    assert.equal((await res.json()).processed, 'message');
-  }
-  const bodies = (await getMessages(group)).map((m) => m.body);
-  assert.deepEqual(bodies.sort(), ['pesan grup 1', 'pesan grup 2', 'pesan grup 3']);
+  const stanza = '3EB0GROUPMSG1';
+  const res = await hook({
+    id: `false_${group}_${stanza}_${participant}`,
+    from: group,
+    participant,
+    fromMe: false,
+    body: 'pesan grup 1',
+    timestamp: now(),
+    _data: { key: { id: stanza, participant } },
+  });
+  assert.equal((await res.json()).ignored, 'group');
+  assert.equal(await prisma.message.count({ where: { chatId: group } }), 0);
+  assert.equal(await prisma.chat.count({ where: { id: group } }), 0);
 });
 
 test('T-03: SVG/HTML uploads are rejected and unknown files are served as sandboxed downloads', async () => {
@@ -177,7 +176,7 @@ test('T-05: session status route requires the server key and reports deactivated
   assert.equal((await call()).status, 404);
   assert.equal((await call('wrong-key')).status, 404);
   const body = await (await call(getSessionCheckKey())).json();
-  assert.deepEqual(body, { active: false, role: 'OPERATOR' });
+  assert.deepEqual(body, { active: false, role: 'OPERATOR', workspace: 'SUPPORT' });
 });
 
 test('T-05: middleware locks out a disabled user but lets them back in right after reactivation', async () => {

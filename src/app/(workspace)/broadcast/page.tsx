@@ -33,12 +33,18 @@ interface ManualRecipient {
 
 function BroadcastPageInner() {
   const searchParams = useSearchParams();
-  const { notify, agentName } = useWorkspace();
+  const { notify, agentName, activeWorkspace } = useWorkspace();
 
-  // Satu campaign hanya untuk satu jenis audiens agar pesan & follow-up AI tidak tertukar.
+  // Jenis broadcast mengikuti workspace: Support = merchant, Outreach = calon seller.
+  const workspaceAudience: BroadcastAudience = activeWorkspace === 'OUTREACH' ? 'LEAD' : 'MERCHANT';
   const [audience, setAudience] = useState<BroadcastAudience>(() =>
     parseBroadcastAudience(searchParams.get('audience'))
   );
+  const [numbers, setNumbers] = useState<
+    { session: string; label: string; isPrimary: boolean; paused: boolean; sentToday: number }[]
+  >([]);
+  const [numberLabels, setNumberLabels] = useState<Record<string, string>>({});
+  const [senderSession, setSenderSession] = useState('');
   const [contacts, setContacts] = useState<any[]>([]);
   const [manualRecipients, setManualRecipients] = useState<ManualRecipient[]>([]);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -50,6 +56,8 @@ function BroadcastPageInner() {
     maxDailyMessages: 500,
     minDelaySec: 10,
     maxRecipientsPerCampaign: 150,
+    outreachSentToday: 0,
+    outreachDailyLimit: 25,
   });
 
   // Form state
@@ -81,6 +89,8 @@ function BroadcastPageInner() {
       const data = await res.json();
       if (data.campaigns) setCampaigns(data.campaigns);
       if (data.quota) setQuota(data.quota);
+      if (Array.isArray(data.numbers)) setNumbers(data.numbers);
+      if (data.numberLabels) setNumberLabels(data.numberLabels);
     } catch {
       // ignore
     }
@@ -128,6 +138,18 @@ function BroadcastPageInner() {
     setLeadSourceFilter('ALL');
     setName((prev) => (prev === DEFAULT_CAMPAIGN_NAME[audience] ? DEFAULT_CAMPAIGN_NAME[next] : prev));
   };
+
+  useEffect(() => {
+    if (audience !== workspaceAudience) switchAudience(workspaceAudience);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [workspaceAudience]);
+
+  // Nomor pengirim broadcast merchant: default nomor utama (atau nomor Support pertama).
+  useEffect(() => {
+    if (senderSession && numbers.some((n) => n.session === senderSession)) return;
+    const fallback = numbers.find((n) => n.isPrimary) || numbers[0];
+    if (fallback) setSenderSession(fallback.session);
+  }, [numbers, senderSession]);
 
   useEffect(() => {
     fetch('/api/templates', { cache: 'no-store' })
@@ -380,8 +402,9 @@ function BroadcastPageInner() {
           delayMaxSec: bounds.max,
           startNow: true,
           audience,
-          enableAiFollowup,
-          campaignGoal: enableAiFollowup ? campaignGoal.trim() : null,
+          session: audience === 'MERCHANT' ? senderSession || null : null,
+          enableAiFollowup: audience === 'MERCHANT' && enableAiFollowup,
+          campaignGoal: audience === 'MERCHANT' && enableAiFollowup ? campaignGoal.trim() : null,
           recipients: selectedRecipients.map((r) => ({
             phone: r.phone,
             contactId: r.id.startsWith('manual_') ? null : r.id,
@@ -493,10 +516,12 @@ function BroadcastPageInner() {
       <header className="bg-white border-b border-[#D1DEE5] px-4 md:px-7 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shrink-0">
         <div>
           <h1 className="text-[17px] font-bold text-[#0F232E] tracking-tight">
-            Broadcast & Campaign
+            {audience === 'LEAD' ? 'Broadcast Outreach' : 'Broadcast Merchant'}
           </h1>
           <p className="text-[12.5px] text-[#5C7685] mt-0.5">
-            Pilih nomor tujuan secara presisi dengan jeda acak anti-ban dan kontrol antrean live.
+            {audience === 'LEAD'
+              ? 'Pesan ke calon seller dibagi bergiliran ke nomor Outreach, satu calon seller tetap di satu nomor.'
+              : 'Pilih nomor tujuan secara presisi dengan jeda acak anti-ban dan kontrol antrean live.'}
           </p>
         </div>
 
@@ -504,6 +529,18 @@ function BroadcastPageInner() {
           <span className="text-xs font-mono tabular-nums px-2.5 py-1 rounded-md bg-[#F4F8FA] border border-[#D1DEE5] text-[#435A68]">
             Kuota hari ini: <strong className="text-[#0F232E]">{quota.sentToday}/{quota.maxDailyMessages}</strong>
           </span>
+          {audience === 'LEAD' && (
+            <span
+              title="Batas kontak yang dihubungi broadcast Outreach per hari, dari semua nomor Outreach"
+              className={`text-xs font-mono tabular-nums px-2.5 py-1 rounded-md border ${
+                quota.outreachSentToday >= quota.outreachDailyLimit
+                  ? 'bg-[#FEF5E4] border-[#F7D488] text-[#8F5A05]'
+                  : 'bg-[#F5F3FF] border-[#DDD6FE] text-[#5B21B6]'
+              }`}
+            >
+              Kontak Outreach: <strong>{quota.outreachSentToday}/{quota.outreachDailyLimit}</strong>
+            </span>
+          )}
           <Link
             href="/templates"
             className="h-8 px-3 bg-white hover:bg-[#F4F8FA] border border-[#B0C4CF] text-[#0F232E] text-xs font-semibold rounded-md inline-flex items-center"
@@ -531,37 +568,59 @@ function BroadcastPageInner() {
               </div>
             )}
 
-            {/* Audiens campaign: Database Merchant atau Database Outreach */}
-            <div>
-              <label className="block text-xs font-semibold text-[#0F232E] mb-1">Audiens Campaign</label>
-              <div
-                role="tablist"
-                aria-label="Audiens campaign"
-                className="flex gap-1 p-0.5 bg-[#F4F8FA] border border-[#E8EFF3] rounded-md"
-              >
-                {(['MERCHANT', 'LEAD'] as const).map((key) => (
-                  <button
-                    key={key}
-                    type="button"
-                    role="tab"
-                    aria-selected={audience === key}
-                    onClick={() => switchAudience(key)}
-                    className={`flex-1 h-8 text-xs font-semibold rounded cursor-pointer transition ${
-                      audience === key
-                        ? 'bg-white text-[#0F232E] shadow-sm border border-[#D1DEE5]'
-                        : 'text-[#5C7685] hover:text-[#0F232E]'
-                    }`}
-                  >
-                    {key === 'MERCHANT' ? 'Merchant' : 'Outreach'}
-                  </button>
-                ))}
+            {/* Nomor pengirim: Support memilih satu nomor; Outreach dibagi bergiliran. */}
+            {audience === 'MERCHANT' ? (
+              <div>
+                <label className="block text-xs font-semibold text-[#0F232E] mb-1">Nomor Pengirim</label>
+                <Select
+                  value={senderSession}
+                  onChange={(v) => setSenderSession(v)}
+                  className="w-full h-9 px-2.5 border border-[#B0C4CF] rounded-md text-[12.5px] bg-white"
+                >
+                  {numbers.map((n) => (
+                    <option key={n.session} value={n.session}>
+                      {n.label}
+                      {n.isPrimary ? ' (utama)' : ''}
+                      {n.paused ? ' · dijeda WhatsApp' : ''}
+                    </option>
+                  ))}
+                </Select>
+                <p className="text-[11px] text-[#5C7685] mt-1">
+                  Penerima dari Database Merchant. Balasan masuk ke Inbox Support lewat nomor ini. Variabel: {'{nama}'}, {'{nama_toko}'}, {'{kategori}'}.
+                </p>
               </div>
-              <p className="text-[11px] text-[#5C7685] mt-1">
-                {audience === 'MERCHANT'
-                  ? 'Penerima dari Database Merchant. Variabel: {nama}, {nama_toko}, {kategori}.'
-                  : 'Penerima dari Database Outreach. Variabel: {nama}, {minat}. Status outreach otomatis jadi "Sudah Dihubungi" setelah terkirim.'}
-              </p>
-            </div>
+            ) : (
+              <div className="p-3 rounded-lg bg-[#F5F3FF] border border-[#DDD6FE] space-y-2">
+                <div className="text-xs font-bold text-[#0F232E]">
+                  Dikirim bergiliran lewat {numbers.length} nomor Outreach
+                </div>
+                {numbers.length === 0 ? (
+                  <p className="text-[11.5px] text-[#9E1F23]">
+                    Belum ada nomor WhatsApp di workspace Outreach. Minta Admin menambahkannya di Pengaturan › Nomor WhatsApp.
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {numbers.map((n) => (
+                      <span
+                        key={n.session}
+                        className={`px-2 py-0.5 rounded text-[11px] font-semibold border ${
+                          n.paused
+                            ? 'bg-[#FEF5E4] text-[#8F5A05] border-[#F7D488]'
+                            : 'bg-white text-[#5B21B6] border-[#DDD6FE]'
+                        }`}
+                      >
+                        {n.label} · {n.sentToday} hari ini{n.paused ? ' · dijeda WhatsApp' : ''}
+                      </span>
+                    ))}
+                  </div>
+                )}
+                <p className="text-[11px] text-[#5C7685] leading-snug">
+                  Calon seller yang pernah dihubungi tetap memakai nomor lamanya. Batas {quota.outreachDailyLimit} kontak per hari
+                  untuk semua nomor; campaign otomatis dijeda saat batas tercapai atau semua nomor dijeda WhatsApp.
+                  Variabel: {'{nama}'}, {'{minat}'}. Status outreach otomatis jadi &quot;Sudah Dihubungi&quot; setelah terkirim.
+                </p>
+              </div>
+            )}
 
             {/* Kasus 1 Quick Preset: Passive Merchant Awareness */}
             {audience === 'MERCHANT' && (
@@ -834,6 +893,12 @@ function BroadcastPageInner() {
             )}
 
             {/* AI Agent Reply Follow-up Configuration */}
+            {audience === 'LEAD' ? (
+              <div className="p-3 rounded-lg border border-[#D1DEE5] bg-[#F4F8FA] text-[11.5px] text-[#5C7685] flex items-start gap-2">
+                <Bot className="w-3.5 h-3.5 text-[#809AA8] mt-0.5 shrink-0" />
+                <span>Balasan calon seller ditangani operator Outreach. AI Outreach dengan persona sendiri menyusul.</span>
+              </div>
+            ) : (
             <div className="p-3.5 rounded-lg border border-[#D1DEE5] bg-[#F4F8FA] space-y-2.5">
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input
@@ -846,7 +911,7 @@ function BroadcastPageInner() {
                   <div className="text-xs font-bold text-[#0F232E] flex items-center gap-1.5">
                     <Bot className="w-3.5 h-3.5 text-[#00688E]" />
                     <span>
-                      Tangani Balasan {audience === 'LEAD' ? 'Outreach' : 'Merchant'} dengan Agentic CS ({agentName || 'Rani'})
+                      Tangani Balasan Merchant dengan Agentic CS ({agentName || 'Rani'})
                     </span>
                   </div>
                   <p className="text-[11px] text-[#5C7685] leading-snug">
@@ -870,6 +935,7 @@ function BroadcastPageInner() {
                 </div>
               )}
             </div>
+            )}
 
             <div className="pt-2 border-t border-[#E8EFF3] flex items-center justify-between gap-3">
               <span className="text-[11.5px] text-[#5C7685]">
@@ -919,6 +985,11 @@ function BroadcastPageInner() {
             <div className="p-4 space-y-3.5">
               {activeCampaign ? (
                 <>
+                  {activeCampaign.status === 'PAUSED' && activeCampaign.statusNote && (
+                    <div className="p-2.5 rounded-md bg-[#FEF5E4] border border-[#F7D488] text-[11.5px] text-[#8F5A05]">
+                      Dijeda otomatis: {activeCampaign.statusNote}
+                    </div>
+                  )}
                   <div className="h-2 w-full bg-[#E8EFF3] rounded-full overflow-hidden">
                     <div
                       className="h-full bg-[#00688E] transition-all duration-300"
@@ -1069,6 +1140,7 @@ function BroadcastPageInner() {
                                         minute: '2-digit',
                                       })}`
                                     : ''}
+                                  {r.session && numberLabels[r.session] ? ` • via ${numberLabels[r.session]}` : ''}
                                 </div>
                               </div>
                               <span

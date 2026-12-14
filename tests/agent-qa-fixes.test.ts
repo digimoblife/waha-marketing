@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import { NextRequest } from 'next/server';
+import { authedRequest } from './fixtures/auth-request.ts';
 import { PrismaClient } from '@prisma/client';
 
 const basePgUrl =
@@ -93,10 +94,8 @@ test('QA-01: no AI reply is sent after an operator takes over mid-turn', async (
   await model.started;
 
   const res = await messagesPOST(
-    new NextRequest('http://localhost/api/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chatId, text: 'Halo kak, saya bantu cek manual ya' }),
+    await authedRequest('http://localhost/api/messages', {
+      body: { chatId, text: 'Halo kak, saya bantu cek manual ya' },
     })
   );
   assert.equal(res.status, 200);

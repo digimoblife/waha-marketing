@@ -6,13 +6,18 @@ import {
   SESSION_CHECK_HEADER,
   getSessionCheckKey,
 } from '@/lib/auth-token';
+import { WORKSPACE_COOKIE, pageWorkspace } from '@/lib/workspace-shared';
 
 const ADMIN_PAGE_PREFIXES = ['/admin', '/overview', '/logs', '/users', '/settings'];
 
 // A JWT stays valid for 7 days, so deactivation and role changes are enforced by asking the
 // database (through a Node route) and caching the answer briefly per user.
 const SESSION_STATUS_TTL_MS = 15_000;
-type SessionStatus = { active: boolean; role: 'ADMIN' | 'OPERATOR' | null };
+type SessionStatus = {
+  active: boolean;
+  role: 'ADMIN' | 'OPERATOR' | null;
+  workspace?: 'SUPPORT' | 'OUTREACH' | null;
+};
 const sessionStatusCache = new Map<string, { value: SessionStatus; expiresAt: number }>();
 
 function internalBaseUrl(req: NextRequest): string {
@@ -133,6 +138,27 @@ export async function middleware(req: NextRequest) {
         return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
       }
       return NextResponse.redirect(new URL('/inbox', req.url));
+    }
+  }
+
+  // 6. Halaman khusus satu workspace. Operator hanya boleh membuka workspace akunnya; Admin yang
+  //    membuka halaman workspace lain otomatis dipindahkan ke workspace itu.
+  const pageWs = pageWorkspace(pathname);
+  const apiWs = pathname === '/api/issues' || pathname.startsWith('/api/issues/') ? 'SUPPORT' : null;
+  const requiredWs = pageWs || apiWs;
+  if (requiredWs) {
+    if (effectiveRole !== 'ADMIN') {
+      const operatorWs = status?.workspace || 'SUPPORT';
+      if (operatorWs !== requiredWs) {
+        if (pathname.startsWith('/api/')) {
+          return NextResponse.json({ error: 'Forbidden: bukan workspace Anda' }, { status: 403 });
+        }
+        return NextResponse.redirect(new URL('/inbox', req.url));
+      }
+    } else if (pageWs && req.cookies.get(WORKSPACE_COOKIE)?.value !== pageWs) {
+      const res = NextResponse.next();
+      res.cookies.set(WORKSPACE_COOKIE, pageWs, { path: '/', sameSite: 'lax', maxAge: 60 * 60 * 24 * 365 });
+      return res;
     }
   }
 

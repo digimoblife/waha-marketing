@@ -35,6 +35,7 @@ const OUTBOUND_FIELDS = [
   ['outboundMinGapSec', 'Jeda minimum pesan otomatis (detik)', 5, 2, 30],
   ['outboundJitterSec', 'Tambahan jeda acak (detik)', 3, 0, 10],
   ['outboundMaxPerHour', 'Batas pesan otomatis per jam', 300, 30, 2000],
+  ['outreachDailyLimit', 'Batas kontak Outreach per hari (semua nomor Outreach)', 25, 1, 1000],
 ] as const;
 
 function NumberSettings({

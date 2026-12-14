@@ -8,6 +8,8 @@ export interface GuardrailSettings {
   outboundMinGapSec: number;
   outboundJitterSec: number;
   outboundMaxPerHour: number;
+  /** Workspace Outreach: maksimal kontak yang dihubungi lewat broadcast per hari (semua nomor Outreach). */
+  outreachDailyLimit: number;
 }
 
 export interface SlaHoursSettings {
@@ -61,6 +63,7 @@ export const DEFAULT_SETTINGS: WorkspaceSettings = {
     outboundMinGapSec: 5,
     outboundJitterSec: 3,
     outboundMaxPerHour: 300,
+    outreachDailyLimit: 25,
   },
   slaHours: {
     slaMinutes: 15,
@@ -214,6 +217,7 @@ export async function saveWorkspaceSettings(partial: SettingsPatch) {
       minDelaySec: Math.max(3, Math.min(300, Number(guardrail.minDelaySec) || 10)),
       maxRecipientsPerCampaign: Math.max(1, Math.min(2000, Number(guardrail.maxRecipientsPerCampaign) || 150)),
       circuitBreakerErrors: Math.max(1, Math.min(50, Number(guardrail.circuitBreakerErrors) || 5)),
+      outreachDailyLimit: Math.max(1, Math.min(1000, Number(guardrail.outreachDailyLimit) || 25)),
     };
     updates.push(
       prisma.appSetting.upsert({

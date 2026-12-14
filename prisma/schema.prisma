@@ -195,6 +195,7 @@ model User {
   password  String
   name      String
   role      String   @default("ADMIN") // "ADMIN" or "OPERATOR"
+  workspace String   @default("SUPPORT") // Operator: "SUPPORT" | "OUTREACH". Admin bebas berpindah workspace.
   isActive  Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -226,7 +227,9 @@ model BroadcastCampaign {
   delayMinSec      Int       @default(10)
   delayMaxSec      Int       @default(20)
   status           String    @default("DRAFT") // "DRAFT" | "RUNNING" | "PAUSED" | "COMPLETED" | "CANCELLED"
-  audience         String    @default("MERCHANT") // "MERCHANT" | "LEAD"
+  statusNote       String? // Alasan dijeda otomatis (kuota harian, nomor dijeda WhatsApp, dll.)
+  audience         String    @default("MERCHANT") // "MERCHANT" (workspace Support) | "LEAD" (workspace Outreach)
+  session          String? // Support: nomor pengirim yang dipilih. Outreach: kosong (dibagi bergiliran).
   enableAiFollowup Boolean   @default(false)
   campaignGoal     String? // Konteks tujuan kampanye bagi AI saat penerima membalas
   totalCount       Int       @default(0)
@@ -259,6 +262,7 @@ model BroadcastRecipient {
   session          String? // Nomor (sesi WAHA) yang mengirim pesan ini
 
   @@index([campaignId, status])
+  @@index([status, sentAt])
 }
 
 model KnowledgeChunk {
@@ -374,6 +378,7 @@ model WhatsappNumber {
   cappingUsed     Int?
   cappingTotal    Int?
   limitsCheckedAt DateTime?
+  archivedAt      DateTime? // Nomor dihapus dari WAHA; baris disimpan agar chat lamanya tetap di workspace-nya
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 

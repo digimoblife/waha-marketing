@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 import { NextRequest } from 'next/server';
+import { authCookie, authedRequest } from './fixtures/auth-request.ts';
 import { PrismaClient } from '@prisma/client';
 
 const basePgUrl =
@@ -26,6 +27,7 @@ execSync(`npx prisma db push --skip-generate && node scripts/setup-pgvector-inde
 });
 
 const { prisma } = await import('../src/lib/prisma.ts');
+const ADMIN_COOKIE = await authCookie();
 const { POST: webhookPOST } = await import('../src/app/api/webhook/route.ts');
 const { GET: chatsGET, PATCH: chatsPATCH } = await import('../src/app/api/chats/route.ts');
 const { GET: messagesGET } = await import('../src/app/api/messages/route.ts');
@@ -46,7 +48,7 @@ test.after(async () => {
 function makeJsonReq(url: string, body: any, method = 'POST') {
   return new NextRequest(url, {
     method,
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', cookie: ADMIN_COOKIE },
     body: JSON.stringify(body),
   });
 }
@@ -91,7 +93,7 @@ test('Integration: webhook normalizes @s.whatsapp.net to @c.us without duplicate
   );
   assert.equal(res2.status, 200);
 
-  const chatsRes = await chatsGET();
+  const chatsRes = await chatsGET(await authedRequest('http://localhost/api/chats'));
   const chatsJson = await chatsRes.json();
   const merchantChats = chatsJson.chats.filter((c: any) => c.id.includes(phone));
 
@@ -125,7 +127,7 @@ test('Integration: webhook deduplicates concurrent/duplicate incoming messages a
   assert.equal(chat.unreadCount, 1);
 
   const msgsRes = await messagesGET(
-    new NextRequest(`http://localhost/api/messages?chatId=${phone}%40c.us`)
+    await authedRequest(`http://localhost/api/messages?chatId=${phone}%40c.us`)
   );
   const msgsJson = await msgsRes.json();
   assert.equal(msgsJson.messages.length, 1);
@@ -300,7 +302,7 @@ test('Integration: contact tags add/remove are persisted and linked to chat imme
   assert.equal(addJson.contact.tags, 'VIP, Follow Up');
 
   // Chat list must now return the contact with tags (no reload needed)
-  let chatsJson = await (await chatsGET()).json();
+  let chatsJson = await (await chatsGET(await authedRequest('http://localhost/api/chats'))).json();
   let chat = chatsJson.chats.find((c: any) => c.id === jid);
   assert.equal(chat.contact?.tags, 'VIP, Follow Up');
 
@@ -309,7 +311,7 @@ test('Integration: contact tags add/remove are persisted and linked to chat imme
   );
   assert.equal((await removeRes.json()).contact.tags, 'VIP');
 
-  chatsJson = await (await chatsGET()).json();
+  chatsJson = await (await chatsGET(await authedRequest('http://localhost/api/chats'))).json();
   chat = chatsJson.chats.find((c: any) => c.id === jid);
   assert.equal(chat.contact?.tags, 'VIP');
 });
@@ -390,7 +392,7 @@ test('Integration: templates CRUD, settings persistence, broadcast guardrail, an
   assert.equal(okBcJson.campaign.delayMinSec, 12);
   assert.equal(okBcJson.campaign.totalCount, 1);
 
-  const listBcRes = await broadcastsGET();
+  const listBcRes = await broadcastsGET(await authedRequest('http://localhost/api/broadcasts'));
   const listBcJson = await listBcRes.json();
   assert.ok(listBcJson.campaigns.length >= 1);
 

@@ -13,7 +13,7 @@ type Action = (typeof ACTIONS)[number];
 // POST: kendalikan sesi WAHA milik sebuah nomor.
 export async function POST(req: NextRequest, { params }: { params: { id: string } }) {
   try {
-    const row = await prisma.whatsappNumber.findUnique({ where: { id: params.id } });
+    const row = await prisma.whatsappNumber.findFirst({ where: { id: params.id, archivedAt: null } });
     if (!row) return NextResponse.json({ error: 'Nomor tidak ditemukan' }, { status: 404 });
 
     const body = await req.json().catch(() => ({}));

@@ -98,6 +98,12 @@ export async function POST(req: NextRequest) {
       // Immediately normalize rawChatId from @s.whatsapp.net to canonical @c.us
       rawChatId = normalizeJid(rawChatId);
 
+      // Chat grup tidak dipakai: pesannya tidak disimpan dan tidak diproses (sesi juga diatur
+      // agar WAHA tidak mengirim event grup, lihat buildSessionConfig).
+      if (rawChatId.endsWith('@g.us')) {
+        return NextResponse.json({ ok: true, ignored: 'group' });
+      }
+
       // Check if this rawChatId is a LID that can be resolved to phone via payload remoteJidAlt or Baileys reverse mapping
       let resolvedPhone: string | null = null;
       if (isLid(rawChatId)) {

@@ -23,16 +23,17 @@ export async function GET(req: NextRequest) {
 
   const userId = req.nextUrl.searchParams.get('id') || '';
   if (!userId) {
-    return NextResponse.json({ active: false, role: null });
+    return NextResponse.json({ active: false, role: null, workspace: null });
   }
 
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { isActive: true, role: true },
+    select: { isActive: true, role: true, workspace: true },
   });
 
   return NextResponse.json({
     active: Boolean(user?.isActive),
     role: user?.role ?? null,
+    workspace: user?.workspace ?? null,
   });
 }

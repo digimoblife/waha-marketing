@@ -5,13 +5,27 @@ import { getRequestUser } from '@/lib/session-user';
 import { getWorkspaceSettings } from '@/lib/settings';
 import { triggerBroadcastWorker, getSentTodayCount } from '@/lib/broadcast-worker';
 import { createLog } from '@/lib/logger';
-import { parseBroadcastAudience } from '@/lib/contact-type';
+import { PRIMARY_SESSION } from '@/lib/chat-key';
+import {
+  countOutreachSentToday,
+  getViewer,
+  isNumberPaused,
+  listActiveNumbers,
+  outreachSentTodayBySession,
+} from '@/lib/workspace';
+
+/** Broadcast merchant milik workspace Support, broadcast calon seller milik Outreach. */
+const AUDIENCE_BY_WORKSPACE = { SUPPORT: 'MERCHANT', OUTREACH: 'LEAD' } as const;
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const viewer = await getViewer(req);
+    if (!viewer) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    const audience = AUDIENCE_BY_WORKSPACE[viewer.workspace];
     const campaigns = await prisma.broadcastCampaign.findMany({
+      where: { audience },
       orderBy: { createdAt: 'desc' },
       take: 30,
       include: {
@@ -25,13 +39,40 @@ export async function GET() {
     const sentToday = await getSentTodayCount();
     const settings = await getWorkspaceSettings();
 
+    // Nomor pengirim yang tersedia di workspace ini, beserta status jeda WhatsApp-nya.
+    const [numbers, perNumberToday, outreachToday] = await Promise.all([
+      listActiveNumbers(viewer.workspace),
+      viewer.workspace === 'OUTREACH' ? outreachSentTodayBySession() : Promise.resolve(new Map<string, number>()),
+      viewer.workspace === 'OUTREACH' ? countOutreachSentToday() : Promise.resolve(0),
+    ]);
+    const labels = new Map(
+      (
+        await prisma.whatsappNumber.findMany({
+          where: { session: { in: Array.from(new Set(campaigns.map((c) => c.session).concat(campaigns.flatMap((c) => c.recipients.map((r) => r.session))).filter(Boolean) as string[])) } },
+          select: { session: true, label: true },
+        })
+      ).map((n) => [n.session, n.label])
+    );
+
     return NextResponse.json({
+      workspace: viewer.workspace,
+      audience,
       campaigns,
+      numberLabels: Object.fromEntries(labels),
+      numbers: numbers.map((n) => ({
+        session: n.session,
+        label: n.label,
+        isPrimary: n.session === PRIMARY_SESSION,
+        paused: isNumberPaused(n),
+        sentToday: perNumberToday.get(n.session) || 0,
+      })),
       quota: {
         sentToday,
         maxDailyMessages: settings.guardrail.maxDailyMessages,
         minDelaySec: settings.guardrail.minDelaySec,
         maxRecipientsPerCampaign: settings.guardrail.maxRecipientsPerCampaign,
+        outreachSentToday: outreachToday,
+        outreachDailyLimit: settings.guardrail.outreachDailyLimit,
       },
     });
   } catch (err: any) {
@@ -41,6 +82,8 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   try {
+    const viewer = await getViewer(req);
+    if (!viewer) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     const body = await req.json();
     const name = String(body.name || '').trim();
     const messageBody = String(body.messageBody || '').trim();
@@ -115,8 +158,25 @@ export async function POST(req: NextRequest) {
 
     const user = await getRequestUser(req);
 
-    const audience = parseBroadcastAudience(body.audience);
-    const enableAiFollowup = Boolean(body.enableAiFollowup);
+    // Jenis broadcast mengikuti workspace yang sedang dibuka, bukan pilihan di form.
+    const audience = AUDIENCE_BY_WORKSPACE[viewer.workspace];
+    const numbers = await listActiveNumbers(viewer.workspace);
+    let session: string | null = null;
+    if (audience === 'MERCHANT') {
+      const requested = body.session ? String(body.session) : PRIMARY_SESSION;
+      const chosen = numbers.find((n) => n.session === requested);
+      if (!chosen && requested !== PRIMARY_SESSION) {
+        return NextResponse.json({ error: 'Nomor pengirim harus nomor aktif di workspace Support' }, { status: 400 });
+      }
+      session = requested;
+    } else if (numbers.length === 0) {
+      return NextResponse.json(
+        { error: 'Belum ada nomor WhatsApp di workspace Outreach. Minta Admin menambahkannya di Pengaturan › Nomor WhatsApp.' },
+        { status: 400 }
+      );
+    }
+    // AI Outreach belum tersedia: balasan calon seller ditangani operator.
+    const enableAiFollowup = audience === 'MERCHANT' && Boolean(body.enableAiFollowup);
     const campaignGoal = body.campaignGoal
       ? String(body.campaignGoal).trim().slice(0, 300)
       : null;
@@ -130,6 +190,7 @@ export async function POST(req: NextRequest) {
         delayMaxSec,
         status: startNow ? 'RUNNING' : 'DRAFT',
         audience,
+        session,
         enableAiFollowup,
         campaignGoal,
         totalCount: recipients.length,

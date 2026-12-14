@@ -11,6 +11,7 @@ import { markMessageProcessed, extractStanzaId } from '@/lib/msg-cache';
 import { detectMediaType, downloadWahaMedia, isWahaInternalMediaUrl } from '@/lib/waha-media';
 import { cancelStoredChatTurns } from '@/lib/agent/turn-worker';
 import { chatJid, chatSession } from '@/lib/chat-key';
+import { canViewerAccessChat, getViewer } from '@/lib/workspace';
 
 export const dynamic = 'force-dynamic';
 
@@ -25,6 +26,11 @@ export async function GET(req: NextRequest) {
     }
 
     const chatId = normalizeJid(rawChatId);
+    const viewer = await getViewer(req);
+    if (!viewer) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!(await canViewerAccessChat(viewer, chatId))) {
+      return NextResponse.json({ error: 'Chat ini milik workspace lain' }, { status: 403 });
+    }
 
     // Auto-heal: If any messages still have @s.whatsapp.net chatId, migrate them to canonical chatId
     if (chatId.endsWith('@c.us')) {
@@ -122,6 +128,11 @@ export async function POST(req: NextRequest) {
     }
 
     const chatId = normalizeJid(rawChatId);
+    const viewer = await getViewer(req);
+    if (!viewer) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!(await canViewerAccessChat(viewer, chatId))) {
+      return NextResponse.json({ error: 'Chat ini milik workspace lain' }, { status: 403 });
+    }
 
     if (!text && !mediaUrl) {
       return NextResponse.json({ error: 'text or mediaUrl is required' }, { status: 400 });

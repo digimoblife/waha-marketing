@@ -80,7 +80,7 @@ export interface SessionConfigInput {
 export function buildSessionConfig(input: SessionConfigInput) {
   return {
     metadata: { workspace: input.workspace, label: input.label },
-    ignore: { status: true, groups: false, channels: true, broadcast: true },
+    ignore: { status: true, groups: true, channels: true, broadcast: true },
     client: { deviceName: `LAPAQ ${input.label}`.slice(0, 40), browserName: 'Chrome' },
   };
 }
@@ -257,7 +257,8 @@ export const waha = {
         linkPreview: hasLink ? true : undefined,
       }),
     });
-    const result = await res.json();
+    // Error batas kirim WhatsApp (463 / 475) tidak selalu berbadan JSON.
+    const result = await res.json().catch(() => ({}));
     return res.ok ? result : { ...result, statusCode: res.status };
   },
 

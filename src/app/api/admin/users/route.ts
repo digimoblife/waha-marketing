@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { isWorkspace } from '@/lib/whatsapp-numbers';
 import { hashPassword } from '@/lib/auth';
 import { validateNewPassword } from '@/lib/password-policy';
 import { createLog } from '@/lib/logger';
@@ -15,6 +16,7 @@ export async function GET() {
         username: true,
         name: true,
         role: true,
+        workspace: true,
         isActive: true,
         createdAt: true,
         updatedAt: true,
@@ -37,7 +39,7 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { username, password, name, role = 'OPERATOR' } = body;
+    const { username, password, name, role = 'OPERATOR', workspace } = body;
 
     if (!username || !password || !name) {
       return NextResponse.json(
@@ -72,6 +74,7 @@ export async function POST(req: NextRequest) {
         password: hashedPassword,
         name: name.trim(),
         role: userRole,
+        workspace: isWorkspace(workspace) ? workspace : 'SUPPORT',
         isActive: true,
       },
       select: {
@@ -79,6 +82,7 @@ export async function POST(req: NextRequest) {
         username: true,
         name: true,
         role: true,
+        workspace: true,
         isActive: true,
         createdAt: true,
       },

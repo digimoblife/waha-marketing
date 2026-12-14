@@ -25,7 +25,12 @@ import {
   LifeBuoy,
   BookOpen,
   PlayCircle,
+  Filter,
+  ShieldCheck,
+  Headset,
+  Megaphone,
 } from 'lucide-react';
+import { pageWorkspace, WORKSPACE_LABELS, type WorkspaceId } from '@/lib/workspace-shared';
 import { formatDisplayPhone } from '@/lib/phone';
 import { WorkspaceProvider, useWorkspace, type BotSwitchState } from './WorkspaceContext';
 import QRModal from './QRModal';
@@ -36,6 +41,9 @@ const PAGE_TITLES: Record<string, string> = {
   '/inbox': 'Inbox & Chat',
   '/issues': 'Tiket Eskalasi & Memori Kasus',
   '/merchants': 'Database Merchant',
+  '/outreach': 'Database Outreach',
+  '/funnel': 'Funnel Outreach',
+  '/reachout-guide': 'Panduan Reachout Aman',
   '/broadcast': 'Broadcast & Campaign',
   '/templates': 'Template Pesan',
   '/overview': 'Overview Admin',
@@ -76,7 +84,10 @@ function ShellInner({
     refreshWorkspaceMeta,
     updateBotSwitch,
     notify,
+    activeWorkspace,
+    setActiveWorkspace,
   } = useWorkspace();
+  const [switchingWs, setSwitchingWs] = useState(false);
 
   const [expanded, setExpanded] = useState(true);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
@@ -84,6 +95,33 @@ function ShellInner({
   const [botPopoverOpen, setBotPopoverOpen] = useState(false);
 
   const isAdmin = currentUser?.role === 'ADMIN';
+
+  // Admin yang membuka halaman workspace lain (mis. lewat tautan) ikut dipindahkan ke workspace itu;
+  // middleware sudah menyimpan cookie-nya, di sini cukup menyamakan tampilan sidebar.
+  useEffect(() => {
+    const ws = pageWorkspace(pathname);
+    if (isAdmin && ws && ws !== activeWorkspace) setActiveWorkspace(ws);
+  }, [pathname, isAdmin, activeWorkspace, setActiveWorkspace]);
+
+  const handleSwitchWorkspace = async (ws: WorkspaceId) => {
+    if (ws === activeWorkspace || switchingWs) return;
+    setSwitchingWs(true);
+    try {
+      const res = await fetch('/api/workspace', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ workspace: ws }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Gagal berpindah workspace');
+      // Muat ulang penuh agar semua daftar (Inbox, Broadcast, dll.) diambil ulang untuk workspace baru.
+      const pageWs = pageWorkspace(pathname);
+      window.location.assign(pageWs && pageWs !== ws ? '/inbox' : pathname);
+    } catch (err: any) {
+      notify(err.message || 'Gagal berpindah workspace');
+      setSwitchingWs(false);
+    }
+  };
   const [pwModalOpen, setPwModalOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -148,14 +186,23 @@ function ShellInner({
     }
   };
 
-  const coreNav = [
-    { href: '/inbox', label: 'Inbox & Chat', icon: MessageSquare, badge: unreadCount },
-    { href: '/issues', label: 'Tiket Eskalasi', icon: LifeBuoy, badge: openIssuesCount },
-    { href: '/merchants', label: 'Database Merchant', icon: Store },
-    { href: '/outreach', label: 'Database Outreach', icon: UserPlus },
-    { href: '/broadcast', label: 'Broadcast', icon: Send },
-    { href: '/templates', label: 'Template Pesan', icon: FileText },
-  ];
+  const coreNav: { href: string; label: string; icon: typeof MessageSquare; badge?: number }[] =
+    activeWorkspace === 'OUTREACH'
+      ? [
+          { href: '/inbox', label: 'Inbox Outreach', icon: MessageSquare, badge: unreadCount },
+          { href: '/outreach', label: 'Database Outreach', icon: UserPlus },
+          { href: '/broadcast', label: 'Broadcast Outreach', icon: Send },
+          { href: '/funnel', label: 'Funnel Outreach', icon: Filter },
+          { href: '/templates', label: 'Template Pesan', icon: FileText },
+          { href: '/reachout-guide', label: 'Panduan Reachout', icon: ShieldCheck },
+        ]
+      : [
+          { href: '/inbox', label: 'Inbox & Chat', icon: MessageSquare, badge: unreadCount },
+          { href: '/issues', label: 'Tiket Eskalasi', icon: LifeBuoy, badge: openIssuesCount },
+          { href: '/merchants', label: 'Database Merchant', icon: Store },
+          { href: '/broadcast', label: 'Broadcast Merchant', icon: Send },
+          { href: '/templates', label: 'Template Pesan', icon: FileText },
+        ];
 
   const adminNav = [
     { href: '/overview', label: 'Overview Admin', icon: LayoutDashboard },
@@ -263,6 +310,64 @@ function ShellInner({
             <X className="w-4 h-4" />
           </button>
         </div>
+
+        {/* Workspace: Admin bisa berpindah; operator hanya melihat workspace akunnya. */}
+        {currentUser && (
+          <div className="px-2.5 mb-2.5">
+            {isAdmin ? (
+              expanded || mobileNavOpen ? (
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-[#E8EFF3]" role="radiogroup" aria-label="Workspace">
+                  {(['SUPPORT', 'OUTREACH'] as const).map((ws) => {
+                    const on = ws === activeWorkspace;
+                    const WsIcon = ws === 'SUPPORT' ? Headset : Megaphone;
+                    return (
+                      <button
+                        key={ws}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        disabled={switchingWs}
+                        onClick={() => handleSwitchWorkspace(ws)}
+                        className={`h-7 rounded-md text-[11.5px] font-semibold flex items-center justify-center gap-1.5 transition ${
+                          on
+                            ? ws === 'SUPPORT'
+                              ? 'bg-white text-[#00688E] shadow-sm'
+                              : 'bg-white text-[#6D28D9] shadow-sm'
+                            : 'text-[#5C7685] hover:text-[#0F232E]'
+                        }`}
+                      >
+                        <WsIcon className="w-3.5 h-3.5" />
+                        {WORKSPACE_LABELS[ws]}
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  title={`Workspace ${WORKSPACE_LABELS[activeWorkspace]} (klik untuk pindah)`}
+                  disabled={switchingWs}
+                  onClick={() => handleSwitchWorkspace(activeWorkspace === 'SUPPORT' ? 'OUTREACH' : 'SUPPORT')}
+                  className={`w-9 h-9 mx-auto rounded-lg flex items-center justify-center ${
+                    activeWorkspace === 'SUPPORT' ? 'bg-[#E0F1F8] text-[#00688E]' : 'bg-[#EDE9FE] text-[#6D28D9]'
+                  }`}
+                >
+                  {activeWorkspace === 'SUPPORT' ? <Headset className="w-4 h-4" /> : <Megaphone className="w-4 h-4" />}
+                </button>
+              )
+            ) : (
+              <div
+                title={`Workspace ${WORKSPACE_LABELS[activeWorkspace]}`}
+                className={`rounded-lg flex items-center gap-1.5 text-[11.5px] font-semibold ${
+                  expanded || mobileNavOpen ? 'h-8 px-2.5' : 'w-9 h-9 mx-auto justify-center'
+                } ${activeWorkspace === 'SUPPORT' ? 'bg-[#E0F1F8] text-[#00688E]' : 'bg-[#EDE9FE] text-[#6D28D9]'}`}
+              >
+                {activeWorkspace === 'SUPPORT' ? <Headset className="w-3.5 h-3.5" /> : <Megaphone className="w-3.5 h-3.5" />}
+                {(expanded || mobileNavOpen) && `Workspace ${WORKSPACE_LABELS[activeWorkspace]}`}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Navigation Links */}
         <nav className="flex-1 overflow-y-auto px-2.5 space-y-1">

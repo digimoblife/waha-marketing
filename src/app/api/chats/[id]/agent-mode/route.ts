@@ -5,6 +5,7 @@ import { cancelStoredChatTurns } from '@/lib/agent/turn-worker';
 import { getRequestUser } from '@/lib/session-user';
 import { createLog } from '@/lib/logger';
 import { isAiAllowedForSession } from '@/lib/whatsapp-numbers';
+import { canViewerAccessChat, getViewer } from '@/lib/workspace';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,6 +20,10 @@ export async function PATCH(
     }
 
     const chatId = normalizeJid(rawId);
+    const viewer = await getViewer(req);
+    if (!viewer || !(await canViewerAccessChat(viewer, chatId))) {
+      return NextResponse.json({ error: 'Chat ini milik workspace lain' }, { status: 403 });
+    }
     const body = await req.json();
     const nextMode = String(body.agentMode || '');
 
