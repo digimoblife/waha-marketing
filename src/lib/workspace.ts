@@ -1,6 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getRequestUser } from '@/lib/session-user';
+import { AUTH_COOKIE_NAME, verifyAuthToken } from '@/lib/auth-token';
 import { PRIMARY_SESSION, chatKey } from '@/lib/chat-key';
 import { getNumberWorkspace, isWorkspace, type Workspace } from '@/lib/whatsapp-numbers';
 import { WORKSPACE_COOKIE } from '@/lib/workspace-shared';
@@ -28,13 +29,26 @@ export interface WorkspaceViewer {
 export async function getViewer(req: NextRequest): Promise<WorkspaceViewer | null> {
   const token = await getRequestUser(req);
   if (!token) return null;
+  return viewerFromToken(token.id, req.cookies.get(WORKSPACE_COOKIE)?.value);
+}
+
+/** Sama seperti getViewer, untuk Server Component yang membaca cookie lewat next/headers. */
+export async function getViewerFromCookies(): Promise<WorkspaceViewer | null> {
+  const { cookies } = await import('next/headers');
+  const store = cookies();
+  const raw = store.get(AUTH_COOKIE_NAME)?.value;
+  const token = raw ? await verifyAuthToken(raw) : null;
+  if (!token) return null;
+  return viewerFromToken(token.id, store.get(WORKSPACE_COOKIE)?.value);
+}
+
+async function viewerFromToken(userId: string, cookieWs: string | undefined): Promise<WorkspaceViewer | null> {
   const user = await prisma.user.findUnique({
-    where: { id: token.id },
+    where: { id: userId },
     select: { id: true, name: true, role: true, workspace: true, isActive: true },
   });
   if (!user || !user.isActive) return null;
   const role = user.role === 'ADMIN' ? 'ADMIN' : 'OPERATOR';
-  const cookieWs = req.cookies.get(WORKSPACE_COOKIE)?.value;
   const workspace: Workspace =
     role === 'ADMIN'
       ? isWorkspace(cookieWs)

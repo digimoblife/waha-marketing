@@ -25,3 +25,14 @@ export function pageWorkspace(pathname: string): WorkspaceId | null {
   }
   return null;
 }
+
+/**
+ * Workspace tempat sebuah konten bantuan (Panduan, Tutorial) relevan. `ALL` dipakai bersama.
+ * Pengguna hanya melihat konten workspace yang sedang dibuka, supaya operator Outreach tidak
+ * membaca alur Support (Agentic CS, tiket, merchant) dan sebaliknya.
+ */
+export type ContentScope = WorkspaceId | 'ALL';
+
+export function isContentVisible(scope: ContentScope | undefined, workspace: WorkspaceId): boolean {
+  return !scope || scope === 'ALL' || scope === workspace;
+}

@@ -1,4 +1,6 @@
-export type DocTabId = 'agentic-overview' | 'agentic-tools' | 'waha-user-guide';
+import { isContentVisible, type ContentScope, type WorkspaceId } from '@/lib/workspace-shared';
+
+export type DocTabId = 'agentic-overview' | 'agentic-tools' | 'waha-user-guide' | 'outreach-guide';
 
 export interface GuideStepItem {
   title: string;
@@ -52,6 +54,10 @@ export interface GuideFlowNode {
 
 export interface GuideSection {
   id: string;
+  /** Workspace bagian ini; kosong = ikut buku. */
+  workspace?: ContentScope;
+  /** Hanya untuk Admin (menu Overview, Log, Tim, Pengaturan). */
+  adminOnly?: boolean;
   badge: string;
   title: string;
   lead: string;
@@ -71,6 +77,8 @@ export interface GuideSection {
 
 export interface GuideBook {
   id: DocTabId;
+  /** Workspace tempat buku ini relevan; lihat isContentVisible. */
+  workspace: ContentScope;
   shortLabel: string;
   title: string;
   subtitle: string;
@@ -85,6 +93,7 @@ export const GUIDE_BOOKS: GuideBook[] = [
   // =========================================================================
   {
     id: 'agentic-overview',
+    workspace: 'SUPPORT',
     shortLabel: '1. Konsep Agentic CS',
     title: 'Mengenal Fitur Agentic CS Lapaq',
     subtitle:
@@ -372,6 +381,7 @@ export const GUIDE_BOOKS: GuideBook[] = [
   // =========================================================================
   {
     id: 'agentic-tools',
+    workspace: 'SUPPORT',
     shortLabel: '2. Tools Agentic CS',
     title: 'Fitur & Fungsi 5 Tools Agentic CS',
     subtitle:
@@ -565,6 +575,7 @@ export const GUIDE_BOOKS: GuideBook[] = [
   // =========================================================================
   {
     id: 'waha-user-guide',
+    workspace: 'ALL',
     shortLabel: '3. Panduan Pengguna WAHA',
     title: 'Panduan Pengguna Lengkap Semua Fitur WAHA Marketing',
     subtitle:
@@ -574,6 +585,7 @@ export const GUIDE_BOOKS: GuideBook[] = [
     sections: [
       {
         id: 'quick-start-5-menit',
+        workspace: 'SUPPORT',
         badge: 'Mulai Cepat',
         title: 'Panduan Setup Awal 5 Menit (Quick Start)',
         lead:
@@ -619,6 +631,7 @@ export const GUIDE_BOOKS: GuideBook[] = [
       },
       {
         id: 'panduan-inbox',
+        workspace: 'SUPPORT',
         badge: 'Menu 1 • /inbox',
         title: 'Inbox & Chat: Chat Duluan, Kontrol AI, Auto-Takeover & Tombol Tiket',
         lead:
@@ -675,6 +688,7 @@ export const GUIDE_BOOKS: GuideBook[] = [
       },
       {
         id: 'panduan-broadcast-pasif',
+        workspace: 'SUPPORT',
         badge: 'Menu 2 • /broadcast',
         title: 'Broadcast & Campaign: Follow-Up Seller yang Belum Setup Toko',
         lead:
@@ -743,16 +757,15 @@ export const GUIDE_BOOKS: GuideBook[] = [
       },
       {
         id: 'panduan-issues-merchants-templates',
-        badge: 'Menu 3–6 • /issues, /merchants, /outreach, /templates',
-        title: 'Tiket Eskalasi, Database Merchant & Outreach, Template Pesan',
+        workspace: 'SUPPORT',
+        badge: 'Menu 2–5 • /issues, /merchants, /templates',
+        title: 'Tiket Eskalasi, Database Merchant & Template Pesan',
         lead:
           'Tiga menu pendukung operasional harian untuk mengelola eskalasi teknis, merapikan data kontak seller, dan mempercepat balasan manual tim.',
         keywords: [
           'issues',
           'tiket eskalasi',
           'merchants',
-          'outreach',
-          'calon seller',
           'import excel',
           'csv',
           'templates',
@@ -769,14 +782,7 @@ export const GUIDE_BOOKS: GuideBook[] = [
           {
             question: 'Database Merchant (/merchants) — Bagaimana cara import & sinkronisasi kontak?',
             answer:
-              'Anda dapat mengunggah daftar seller massal memakai file Excel (.xlsx) atau CSV, melakukan sinkronisasi kontak langsung dari akun WhatsApp, memvalidasi nomor aktif WA, serta mengelompokkan merchant berdasarkan kategori bisnis, tahap onboarding, dan label/tags. Nomor hasil Sync WA atau yang chat duluan masuk tipe "Belum dikenal": ubah dropdown Tipe ke "Belum dikenal" untuk menjadikannya Outreach atau Merchant (wajib isi Nama Toko).',
-          },
-          {
-            question: 'Database Outreach (/outreach) — Apa bedanya dengan Database Merchant?',
-            answer:
-              'Database Outreach berisi calon seller yang belum punya toko di Lapaq, terpisah dari merchant agar broadcast dan Inbox tidak tercampur. Import CSV/Excel (kolom Nama, Nomor HP, Minat, Sumber, Tag, Catatan), saring per Status (Baru, Sudah Dihubungi, Tertarik, Tidak Lanjut) dan Sumber, lalu "Broadcast ke Terpilih" dengan variabel {nama} dan {minat}. Status naik otomatis ke "Sudah Dihubungi" setelah broadcast terkirim. Begitu calon seller mendaftar, klik "Jadikan Merchant" dan isi Nama Toko; riwayat chat tetap utuh.',
-            example:
-              'Keamanan: Agentic CS tidak pernah memverifikasi kontak Outreach sebagai pemilik toko dan hanya membahas info pendaftaran seller.',
+              'Anda dapat mengunggah daftar seller massal memakai file Excel (.xlsx) atau CSV, melakukan sinkronisasi kontak langsung dari akun WhatsApp, memvalidasi nomor aktif WA, serta mengelompokkan merchant berdasarkan kategori bisnis, tahap onboarding, dan label/tags. Nomor hasil Sync WA atau yang chat duluan masuk tipe "Belum dikenal": ubah dropdown Tipe untuk menjadikannya Merchant (wajib isi Nama Toko). Calon seller dikelola tim Outreach di workspace Outreach.',
           },
           {
             question: 'Template Pesan (/templates) — Bagaimana memakai variabel otomatis?',
@@ -787,12 +793,12 @@ export const GUIDE_BOOKS: GuideBook[] = [
         quickLinks: [
           { label: 'Buka Tiket Eskalasi', href: '/issues' },
           { label: 'Buka Database Merchant', href: '/merchants' },
-          { label: 'Buka Database Outreach', href: '/outreach' },
           { label: 'Buka Template Pesan', href: '/templates' },
         ],
       },
       {
         id: 'panduan-overview-logs-users-settings',
+        adminOnly: true,
         badge: 'Menu 6–9 • Admin',
         title: 'Overview Admin (Kapasitas Agent), Log, Tim & Pengaturan Sistem',
         lead:
@@ -838,4 +844,190 @@ export const GUIDE_BOOKS: GuideBook[] = [
       },
     ],
   },
+
+  // =========================================================================
+  // DOKUMEN 4: PANDUAN WORKSPACE OUTREACH
+  // =========================================================================
+  {
+    id: 'outreach-guide',
+    workspace: 'OUTREACH',
+    shortLabel: 'Panduan Workspace Outreach',
+    title: 'Panduan Kerja Tim Outreach',
+    subtitle:
+      'Cara mengajak calon seller membuka toko di Lapaq: kelola Database Outreach, kirim broadcast lewat nomor Outreach dengan aman, balas calon seller di Inbox, lalu pantau hasilnya di Funnel.',
+    audience: 'Tim Outreach (Admin & Operator)',
+    readTime: '6 menit baca',
+    sections: [
+      {
+        id: 'outreach-alur-kerja',
+        badge: 'Mulai di sini',
+        title: 'Alur Kerja Workspace Outreach',
+        lead:
+          'Workspace Outreach terpisah dari Support: nomor WhatsApp-nya sendiri, kontaknya sendiri, dan semua balasan ditulis operator. AI tidak membalas calon seller.',
+        keywords: ['outreach', 'alur kerja', 'calon seller', 'workspace', 'nomor outreach', 'tanpa ai'],
+        flowNodes: [
+          { step: '1', title: 'Isi Database Outreach', caption: 'Import atau tambah calon seller' },
+          { step: '2', title: 'Broadcast Outreach', caption: 'Dikirim bergiliran dari nomor Outreach' },
+          { step: '3', title: 'Balas di Inbox', caption: 'Operator menjawab dengan skrip Reachout' },
+          { step: '4', title: 'Catat Status', caption: 'Tertarik, Tidak Lanjut, atau Jadikan Merchant' },
+          { step: '5', title: 'Pantau Funnel', caption: 'Lihat siapa yang perlu ditindaklanjuti' },
+        ],
+        highlights: [
+          {
+            title: 'Nomor khusus Outreach',
+            desc: 'Pesan dikirim dari nomor-nomor Outreach yang diatur Admin, bukan dari nomor CS. Calon seller yang sama selalu dihubungi dari nomor yang sama.',
+          },
+          {
+            title: 'Dibalas manusia, bukan AI',
+            desc: 'Agentic CS tidak aktif di workspace ini. Setiap balasan calon seller ditulis operator.',
+          },
+          {
+            title: 'Batas kontak harian',
+            desc: 'Maksimal 25 kontak baru per hari untuk seluruh workspace Outreach (Admin bisa mengubahnya). Ini menjaga nomor tetap aman dari pembatasan WhatsApp.',
+          },
+          {
+            title: 'Hanya menu Outreach',
+            desc: 'Anda melihat Inbox Outreach, Database Outreach, Broadcast Outreach, Funnel, Template Pesan, dan Panduan Reachout. Chat merchant tetap di workspace Support.',
+          },
+        ],
+      },
+      {
+        id: 'outreach-database',
+        badge: 'Menu • /outreach',
+        title: 'Database Outreach: Menyimpan Calon Seller',
+        lead:
+          'Semua calon seller disimpan di Database Outreach, lengkap dengan minat usaha, sumber, dan status follow-up.',
+        keywords: ['database outreach', 'import', 'csv', 'excel', 'status outreach', 'minat', 'sumber', 'jadikan merchant'],
+        steps: [
+          {
+            title: 'Tambah atau import calon seller',
+            summary: 'Satu per satu lewat "+ Tambah", atau banyak sekaligus lewat "Import CSV / Excel".',
+            detail:
+              'Kolom yang dibaca: Nama, Nomor HP, Minat, Sumber, Tag, dan Catatan. Nomor yang sudah terdaftar sebagai merchant dilewati otomatis.',
+            actionHref: '/outreach',
+            actionLabel: 'Buka Database Outreach',
+          },
+          {
+            title: 'Saring dan pilih target',
+            summary: 'Saring per Status (Baru, Sudah Dihubungi, Tertarik, Tidak Lanjut) dan Sumber.',
+            detail:
+              'Centang calon seller yang ingin dihubungi lalu klik "Broadcast ke Terpilih". Status naik otomatis ke "Sudah Dihubungi" setelah pesan terkirim.',
+          },
+          {
+            title: 'Sudah daftar? Jadikan Merchant',
+            summary: 'Klik "Jadikan Merchant" dan isi Nama Toko.',
+            detail:
+              'Kontak pindah ke Database Merchant milik tim Support, dan riwayat chat tetap utuh. Funnel menghitungnya sebagai "Jadi Merchant".',
+          },
+        ],
+      },
+      {
+        id: 'outreach-broadcast',
+        badge: 'Menu • /broadcast',
+        title: 'Broadcast Outreach: Mengirim Ajakan dengan Aman',
+        lead:
+          'Broadcast Outreach mengirim pesan ajakan buka toko secara bergiliran dari nomor-nomor Outreach, dengan jeda dan batas harian agar nomor tidak diblokir.',
+        keywords: ['broadcast outreach', 'rotasi nomor', 'batas harian', 'kuota', 'jeda', 'timelock', 'dijeda otomatis'],
+        steps: [
+          {
+            title: 'Tulis pesan yang personal',
+            summary: 'Pakai {nama} dan {minat} agar pesan terasa ditulis untuk orangnya.',
+            detail:
+              'Contoh: "Halo Kak {nama}, usaha {minat}-nya bisa punya toko online gratis di Lapaq." Cek Preview Personalisasi sebelum mengirim. Ambil kalimat pembuka dari menu Panduan Reachout.',
+          },
+          {
+            title: 'Cek kartu Rotasi Nomor dan kuota',
+            summary: 'Kartu ini menampilkan nomor Outreach yang dipakai, dan chip kuota menunjukkan kontak hari ini (mis. 3/25).',
+            detail:
+              'Anda tidak perlu memilih nomor pengirim. Sistem memilih nomor yang paling sedikit mengirim hari ini; kontak yang pernah dihubungi tetap memakai nomor yang sama.',
+          },
+          {
+            title: 'Mulai dan pantau antrean',
+            summary: 'Rincian penerima menunjukkan nomor pengirimnya ("via ...").',
+            detail:
+              'Jika kuota harian habis atau semua nomor sedang dibatasi WhatsApp, campaign dijeda otomatis dengan keterangan alasannya. Lanjutkan keesokan harinya dengan tombol Lanjutkan.',
+            actionHref: '/broadcast',
+            actionLabel: 'Buka Broadcast Outreach',
+          },
+        ],
+        callout: {
+          tone: 'warning',
+          title: 'Jangan memaksa kirim saat nomor dibatasi',
+          body:
+            'Bila WhatsApp membatasi sebuah nomor, nomor itu dilewati otomatis sampai batasnya selesai. Jangan mengakali dengan menambah nomor pribadi; laporkan ke Admin.',
+        },
+      },
+      {
+        id: 'outreach-inbox',
+        badge: 'Menu • /inbox',
+        title: 'Inbox Outreach: Membalas Calon Seller',
+        lead:
+          'Inbox Outreach hanya berisi chat dari nomor-nomor Outreach. Balas dengan ramah, satu pertanyaan per pesan, dan catat perkembangan statusnya.',
+        keywords: ['inbox outreach', 'balas', 'chat baru', 'via nomor', 'status outreach', 'template', 'catatan', 'pengingat'],
+        accordions: [
+          {
+            question: 'Dari nomor mana saya membalas?',
+            answer:
+              'Dari nomor yang sama dengan yang pertama menghubungi calon seller itu. Chip "via <nama nomor>" di daftar chat dan di header menunjukkan nomornya, jadi Anda tidak perlu memilih.',
+          },
+          {
+            question: 'Bagaimana cara menghubungi calon seller duluan?',
+            answer:
+              'Klik "Chat Baru" di Inbox lalu cari nama atau nomornya (kontak harus sudah ada di Database Outreach). Nomor Outreach dipilih otomatis; bila semua nomor sedang dibatasi, Anda akan diberi tahu untuk mencoba lagi nanti.',
+          },
+          {
+            question: 'Apa yang perlu dicatat setelah membalas?',
+            answer:
+              'Buka panel Info di kanan lalu perbarui Status Outreach (Tertarik / Tidak Lanjut), tambahkan catatan, atau pasang Pengingat untuk follow-up. Ketik "/" di kolom pesan untuk memakai Template Pesan.',
+          },
+          {
+            question: 'Calon seller bertanya soal toko yang sudah ada atau minta bantuan teknis?',
+            answer:
+              'Itu urusan tim Support. Arahkan dengan sopan ke nomor CS Lapaq, atau setelah dia mendaftar klik "Jadikan Merchant" agar ditangani tim Support.',
+          },
+        ],
+      },
+      {
+        id: 'outreach-funnel-reachout',
+        badge: 'Menu • /funnel, /reachout-guide',
+        title: 'Funnel Outreach & Panduan Reachout',
+        lead:
+          'Funnel menunjukkan seberapa jauh calon seller bergerak; Panduan Reachout berisi skrip pesan yang aman dipakai.',
+        keywords: ['funnel', 'tindak lanjut', 'per campaign', 'per nomor', 'panduan reachout', 'skrip', 'pembuka'],
+        highlights: [
+          {
+            title: 'Tahapan Funnel',
+            desc: 'Total Prospek → Dihubungi → Membalas → Tertarik → Jadi Merchant. "Membalas" berarti ada pesan masuk setelah calon seller dihubungi.',
+          },
+          {
+            title: 'Perlu Ditindaklanjuti',
+            desc: 'Daftar chat yang pesan terakhirnya dari calon seller dan belum dibalas, mulai dari yang paling lama. Klik Balas untuk langsung membuka chat-nya.',
+          },
+          {
+            title: 'Per Campaign & Per Nomor',
+            desc: 'Bandingkan jumlah terkirim, membalas, dan jadi merchant per campaign dan per nomor Outreach untuk melihat pesan dan nomor mana yang paling efektif.',
+          },
+          {
+            title: 'Panduan Reachout',
+            desc: 'Prinsip, kalimat pembuka, contoh balasan, dan hal yang harus dihindari. Klik Salin untuk memakai skripnya di Inbox atau Broadcast.',
+          },
+        ],
+        quickLinks: [
+          { label: 'Buka Funnel Outreach', href: '/funnel' },
+          { label: 'Buka Panduan Reachout', href: '/reachout-guide' },
+        ],
+      },
+    ],
+  },
 ];
+
+/** Buku dan bagian Panduan yang terlihat oleh pengguna di workspace yang sedang dibuka. */
+export function guideBooksFor(workspace: WorkspaceId, isAdmin: boolean): GuideBook[] {
+  const visible = (scope: ContentScope | undefined) => isContentVisible(scope, workspace);
+  return GUIDE_BOOKS.filter((book) => visible(book.workspace))
+    .map((book) => ({
+      ...book,
+      sections: book.sections.filter((sec) => visible(sec.workspace) && (isAdmin || !sec.adminOnly)),
+    }))
+    .filter((book) => book.sections.length > 0);
+}

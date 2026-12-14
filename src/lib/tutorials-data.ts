@@ -1,3 +1,5 @@
+import { isContentVisible, type ContentScope, type WorkspaceId } from '@/lib/workspace-shared';
+
 export type TutorialCategoryId =
   | 'mulai-cepat'
   | 'inbox-chat'
@@ -30,6 +32,8 @@ export type TutorialMode = 'manual' | 'ai' | 'both';
 export interface TutorialItem {
   slug: string;
   categoryId: TutorialCategoryId;
+  /** Workspace tempat tutorial ini relevan; lihat isContentVisible. */
+  workspace: ContentScope;
   orderInCategory: number;
   mode: TutorialMode;
   title: string;
@@ -49,6 +53,8 @@ export interface TutorialCategory {
   title: string;
   description: string;
   numbered?: boolean;
+  /** Judul & deskripsi pengganti di workspace Outreach (tanpa AI, tiket, dan merchant). */
+  outreach?: { title: string; description: string };
 }
 
 export const TUTORIAL_CATEGORIES: TutorialCategory[] = [
@@ -62,6 +68,10 @@ export const TUTORIAL_CATEGORIES: TutorialCategory[] = [
     id: 'inbox-chat',
     title: 'Inbox & Percakapan WhatsApp',
     description: 'Cara membalas chat, mulai chat duluan, atur AI per chat, kirim media/template, buat tiket manual, dan menangani kontak Outreach.',
+    outreach: {
+      title: 'Inbox & Percakapan WhatsApp',
+      description: 'Cara membalas calon seller, kirim media/template, memakai panel Info, dan mencatat status outreach.',
+    },
   },
   {
     id: 'tiket-memori',
@@ -72,6 +82,10 @@ export const TUTORIAL_CATEGORIES: TutorialCategory[] = [
     id: 'merchant-broadcast',
     title: 'Merchant, Outreach, Template & Broadcast',
     description: 'Import database seller & calon seller (Outreach), buat template variabel otomatis, dan jalankan campaign ke Merchant maupun Outreach.',
+    outreach: {
+      title: 'Database Outreach, Template & Broadcast',
+      description: 'Import calon seller, buat template variabel otomatis, dan jalankan broadcast ajakan buka toko lewat nomor Outreach.',
+    },
   },
   {
     id: 'admin-pengaturan',
@@ -97,6 +111,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'hubungkan-whatsapp-qr',
     categoryId: 'mulai-cepat',
+    workspace: 'SUPPORT',
     orderInCategory: 1,
     mode: 'both',
     title: 'Hubungkan Nomor WhatsApp (Scan QR)',
@@ -161,6 +176,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'pasang-api-key-gemini',
     categoryId: 'mulai-cepat',
+    workspace: 'SUPPORT',
     orderInCategory: 2,
     mode: 'ai',
     title: 'Pasang Kunci API Gemini & Tes Koneksi',
@@ -225,6 +241,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'sinkron-pengetahuan-pgvector',
     categoryId: 'mulai-cepat',
+    workspace: 'SUPPORT',
     orderInCategory: 3,
     mode: 'ai',
     title: 'Sinkron Pengetahuan Lapaq hingga 95/95',
@@ -289,6 +306,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'aktifkan-saklar-agent-cs',
     categoryId: 'mulai-cepat',
+    workspace: 'SUPPORT',
     orderInCategory: 4,
     mode: 'ai',
     title: 'Nyalakan Saklar Utama AI & Mode Chat',
@@ -346,6 +364,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'balas-chat-manual-operator',
     categoryId: 'inbox-chat',
+    workspace: 'SUPPORT',
     orderInCategory: 1,
     mode: 'manual',
     title: 'Membalas Chat Masuk Secara Manual (Operator)',
@@ -399,6 +418,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'mulai-chat-baru',
     categoryId: 'inbox-chat',
+    workspace: 'SUPPORT',
     orderInCategory: 2,
     mode: 'both',
     title: 'Memulai Chat Duluan ke 1 User (+ Chat Baru)',
@@ -487,6 +507,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'kontrol-ai-per-chat',
     categoryId: 'inbox-chat',
+    workspace: 'SUPPORT',
     orderInCategory: 3,
     mode: 'both',
     title: 'Atur AI per Chat, Filter & Aksi Massal',
@@ -539,6 +560,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'kirim-media-template-balasan',
     categoryId: 'inbox-chat',
+    workspace: 'ALL',
     orderInCategory: 4,
     mode: 'manual',
     title: 'Kirim Foto, Dokumen Office, Reply & Template (/)',
@@ -557,7 +579,7 @@ export const TUTORIALS: TutorialItem[] = [
         id: 'med-1',
         title: 'Ketik "/" di kotak pesan untuk memanggil Template',
         caption: 'Daftar template muncul otomatis lengkap dengan isian nama toko & kontak.',
-        detail: 'Klik kotak "Tulis pesan" lalu ketik karakter "/". Pilih template yang diinginkan; placeholder seperti {nama} otomatis terisi nama merchant.',
+        detail: 'Klik kotak "Tulis pesan" lalu ketik karakter "/". Pilih template yang diinginkan; placeholder seperti {nama} otomatis terisi nama kontak.',
         urlPath: 'waha.deployroom.my.id/inbox',
         scene: 'inbox',
         highlightId: 'inbox-composer',
@@ -591,6 +613,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'panel-info-catatan-pengingat',
     categoryId: 'inbox-chat',
+    workspace: 'SUPPORT',
     orderInCategory: 5,
     mode: 'manual',
     title: 'Kelola Info Merchant, Label, Catatan & Pengingat',
@@ -643,6 +666,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'buat-tiket-eskalasi-manual',
     categoryId: 'inbox-chat',
+    workspace: 'SUPPORT',
     orderInCategory: 6,
     mode: 'manual',
     title: 'Buat Tiket Eskalasi Manual dari Chat (Tiket)',
@@ -696,18 +720,20 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'kenali-kontak-outreach-di-inbox',
     categoryId: 'inbox-chat',
+    workspace: 'OUTREACH',
     orderInCategory: 7,
-    mode: 'both',
+    mode: 'manual',
     title: 'Mengenali & Menangani Chat Kontak Outreach di Inbox',
-    summary: 'Pisahkan chat calon seller (Outreach) dari merchant dengan filter Tipe, pantau status outreach, dan jadikan merchant begitu mereka sudah daftar.',
+    summary: 'Kenali chat calon seller di Inbox workspace Outreach, perbarui status outreach, dan jadikan merchant begitu mereka sudah daftar.',
     durationMin: 3,
     audience: 'Admin & Operator',
     targetHref: '/inbox',
     targetLabel: 'Buka Inbox',
     tips: [
       'Chip biru "Outreach" di daftar chat menandai calon seller; nomor yang belum diklasifikasi tampil dengan chip "Belum dikenal".',
-      'Agentic CS memperlakukan kontak Outreach sebagai calon seller: fokus ke info pendaftaran dan tidak pernah membuka data toko, walau ada klaim di chat.',
-      'Setelah calon seller benar-benar mendaftar, jadikan Merchant agar AI bisa memverifikasi nomor pemilik dan membantu urusan toko.',
+      'Di workspace Outreach, AI tidak membalas: semua balasan calon seller ditangani operator. Pakai skrip di menu Panduan Reachout sebagai acuan.',
+      'Chip "via <nama nomor>" di daftar chat menunjukkan nomor Outreach yang dipakai. Kontak yang sama selalu dibalas dari nomor yang sama.',
+      'Setelah calon seller benar-benar mendaftar, klik Jadikan Merchant. Urusan toko selanjutnya ditangani tim Support.',
     ],
     relatedSlugs: ['mulai-chat-baru', 'kelola-database-outreach', 'broadcast-ke-outreach'],
     steps: [
@@ -763,6 +789,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'tangani-tiket-eskalasi',
     categoryId: 'tiket-memori',
+    workspace: 'SUPPORT',
     orderInCategory: 1,
     mode: 'both',
     title: 'Menangani Tiket Eskalasi dari AI & Operator',
@@ -814,6 +841,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'selesaikan-tiket-manual',
     categoryId: 'tiket-memori',
+    workspace: 'SUPPORT',
     orderInCategory: 2,
     mode: 'manual',
     title: 'Selesaikan Tiket Secara Manual (Tanpa Memori AI)',
@@ -867,6 +895,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'latih-memori-kasus-followup',
     categoryId: 'tiket-memori',
+    workspace: 'SUPPORT',
     orderInCategory: 3,
     mode: 'ai',
     title: 'Selesaikan Tiket, Latih Memori Kasus & Follow-Up AI',
@@ -924,6 +953,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'import-sinkron-merchant',
     categoryId: 'merchant-broadcast',
+    workspace: 'SUPPORT',
     orderInCategory: 1,
     mode: 'manual',
     title: 'Import Database Merchant (Excel/CSV) & Sync WA',
@@ -988,6 +1018,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'kelola-database-outreach',
     categoryId: 'merchant-broadcast',
+    workspace: 'OUTREACH',
     orderInCategory: 2,
     mode: 'manual',
     title: 'Kelola Database Outreach (Calon Seller)',
@@ -1006,7 +1037,7 @@ export const TUTORIALS: TutorialItem[] = [
       {
         id: 'od-1',
         title: 'Buka Database Outreach & klik Import CSV / Excel',
-        caption: 'Menu Database Outreach ada di sidebar, tepat di bawah Database Merchant.',
+        caption: 'Menu Database Outreach ada di sidebar workspace Outreach.',
         detail: 'Masuk ke /outreach lalu klik "Import CSV / Excel". Untuk satu-dua nomor, pakai tombol "+ Tambah" di sebelahnya.',
         urlPath: 'waha.deployroom.my.id/outreach',
         scene: 'broadcast-merchants',
@@ -1063,6 +1094,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'buat-template-pesan',
     categoryId: 'merchant-broadcast',
+    workspace: 'ALL',
     orderInCategory: 3,
     mode: 'manual',
     title: 'Membuat Template Pesan dengan Variabel Otomatis',
@@ -1114,6 +1146,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'buat-campaign-broadcast-manual',
     categoryId: 'merchant-broadcast',
+    workspace: 'SUPPORT',
     orderInCategory: 4,
     mode: 'manual',
     title: 'Buat Campaign Broadcast Manual (Tanpa AI)',
@@ -1202,8 +1235,9 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'broadcast-ke-outreach',
     categoryId: 'merchant-broadcast',
+    workspace: 'OUTREACH',
     orderInCategory: 5,
-    mode: 'both',
+    mode: 'manual',
     title: 'Broadcast ke Kontak Outreach (Ajak Buka Toko)',
     summary: 'Kirim ajakan buka toko ke calon seller terpilih dengan variabel {minat}; status outreach otomatis naik ke "Sudah Dihubungi" setelah terkirim.',
     durationMin: 3,
@@ -1214,7 +1248,8 @@ export const TUTORIALS: TutorialItem[] = [
     tips: [
       'Filter status default "Semua kecuali Tidak Lanjut" agar calon seller yang menolak tidak dikirimi lagi.',
       'Variabel {minat} terisi dari kolom Minat dalam huruf kecil, mis. "usaha kuliner-nya".',
-      'Jika AI Follow-Up dicentang, Rani menyambut balasan dengan fokus info pendaftaran seller, tanpa membuka data toko apa pun.',
+      'Pesan dikirim bergiliran dari nomor-nomor Outreach, maksimal 25 kontak per hari untuk seluruh workspace (bisa diubah Admin di Pengaturan). Sisa antrean lanjut besok.',
+      'Bila sebuah nomor kena batas dari WhatsApp, nomor itu dilewati otomatis; kalau semua nomor kena batas, campaign dijeda dengan keterangan alasannya.',
     ],
     relatedSlugs: ['kelola-database-outreach', 'buat-campaign-broadcast-manual', 'pantau-antrean-laporan-broadcast'],
     steps: [
@@ -1231,9 +1266,9 @@ export const TUTORIALS: TutorialItem[] = [
       },
       {
         id: 'bo-2',
-        title: 'Pastikan Audiens Campaign = Outreach',
-        caption: 'Bisa juga dipilih manual di bagian atas form Broadcast.',
-        detail: 'Tab "Outreach" aktif di atas form. Filter berubah menjadi Status Outreach dan Sumber, dan nama campaign default menjadi "Ajakan Buka Toko Online".',
+        title: 'Cek kartu Rotasi Nomor & kuota harian',
+        caption: 'Di workspace Outreach, audiens otomatis kontak Outreach.',
+        detail: 'Kartu Rotasi Nomor menampilkan nomor Outreach yang akan dipakai bergiliran, dan chip kuota menunjukkan kontak terkirim hari ini dari batas harian (mis. 0/25). Filter yang tersedia: Status Outreach dan Sumber.',
         urlPath: 'waha.deployroom.my.id/broadcast',
         scene: 'broadcast-merchants',
         highlightId: 'broadcast-audience-tabs',
@@ -1255,7 +1290,7 @@ export const TUTORIALS: TutorialItem[] = [
         id: 'bo-4',
         title: 'Klik Mulai Broadcast',
         caption: 'Status tiap kontak yang berhasil dikirimi naik ke "Sudah Dihubungi".',
-        detail: 'Pilih jeda aman, centang AI Follow-Up bila ingin Rani menyambut balasan, lalu klik "Mulai Broadcast". Campaign di riwayat ditandai label "Outreach".',
+        detail: 'Pilih jeda aman lalu klik "Mulai Broadcast". Rincian penerima menampilkan nomor pengirimnya ("via ..."); balasan calon seller masuk ke Inbox Outreach dan dibalas operator.',
         urlPath: 'waha.deployroom.my.id/broadcast',
         scene: 'broadcast-merchants',
         highlightId: 'broadcast-start-btn',
@@ -1267,6 +1302,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'campaign-followup-merchant-pasif',
     categoryId: 'merchant-broadcast',
+    workspace: 'SUPPORT',
     orderInCategory: 6,
     mode: 'ai',
     title: 'Campaign Follow-Up Seller Pasif dengan AI (Rani)',
@@ -1331,6 +1367,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'pantau-antrean-laporan-broadcast',
     categoryId: 'merchant-broadcast',
+    workspace: 'ALL',
     orderInCategory: 7,
     mode: 'both',
     title: 'Pantau Antrean Broadcast, Pause/Resume & CSV',
@@ -1386,6 +1423,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'pantau-overview-kapasitas-agent',
     categoryId: 'admin-pengaturan',
+    workspace: 'SUPPORT',
     orderInCategory: 1,
     mode: 'ai',
     title: 'Pantau Overview Admin & Panel Kapasitas Agent',
@@ -1437,6 +1475,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'kelola-tim-dan-log',
     categoryId: 'admin-pengaturan',
+    workspace: 'ALL',
     orderInCategory: 2,
     mode: 'manual',
     title: 'Kelola Tim Operator (/users) & Audit Log (/logs)',
@@ -1488,6 +1527,7 @@ export const TUTORIALS: TutorialItem[] = [
   {
     slug: 'pengaturan-guardrail-sla-bridge',
     categoryId: 'admin-pengaturan',
+    workspace: 'ALL',
     orderInCategory: 3,
     mode: 'both',
     title: 'Atur Guardrail Anti-Ban, Jam Kerja WIB & Bridge Lapaq',
@@ -1542,14 +1582,39 @@ export function getTutorialBySlug(slug: string): TutorialItem | undefined {
   return TUTORIALS.find((t) => t.slug === slug);
 }
 
-export function getAdjacentTutorials(slug: string): {
+/** Kategori yang punya tutorial di sebuah workspace, dengan judul khusus workspace bila ada. */
+export function categoriesForWorkspace(workspace: WorkspaceId, isAdmin = true): TutorialCategory[] {
+  const visible = tutorialsForWorkspace(workspace, isAdmin);
+  return TUTORIAL_CATEGORIES.filter((c) => visible.some((t) => t.categoryId === c.id)).map((c) =>
+    workspace === 'OUTREACH' && c.outreach ? { ...c, ...c.outreach } : c
+  );
+}
+
+/** Tutorial yang terlihat di sebuah workspace, dalam urutan katalog. Operator tidak melihat tutorial khusus Admin. */
+export function tutorialsForWorkspace(workspace: WorkspaceId, isAdmin = true): TutorialItem[] {
+  return TUTORIALS.filter(
+    (t) => isContentVisible(t.workspace, workspace) && (isAdmin || t.audience !== 'Admin')
+  ).map((t) => (workspace === 'OUTREACH' ? { ...t, mode: tutorialModeIn(t, workspace) } : t));
+}
+
+/** Di workspace Outreach AI tidak membalas, jadi setiap tutorial di sana berlabel Manual Operator. */
+export function tutorialModeIn(tutorial: TutorialItem, workspace: WorkspaceId): TutorialMode {
+  return workspace === 'OUTREACH' ? 'manual' : tutorial.mode;
+}
+
+export function getAdjacentTutorials(
+  slug: string,
+  workspace?: WorkspaceId,
+  isAdmin = true
+): {
   prev: TutorialItem | null;
   next: TutorialItem | null;
 } {
-  const idx = TUTORIALS.findIndex((t) => t.slug === slug);
+  const list = workspace ? tutorialsForWorkspace(workspace, isAdmin) : TUTORIALS;
+  const idx = list.findIndex((t) => t.slug === slug);
   if (idx === -1) return { prev: null, next: null };
   return {
-    prev: idx > 0 ? TUTORIALS[idx - 1] : null,
-    next: idx < TUTORIALS.length - 1 ? TUTORIALS[idx + 1] : null,
+    prev: idx > 0 ? list[idx - 1] : null,
+    next: idx < list.length - 1 ? list[idx + 1] : null,
   };
 }

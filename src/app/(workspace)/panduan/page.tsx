@@ -8,13 +8,15 @@ import {
   Bot,
   Clock,
   Compass,
+  Megaphone,
   Search,
   Sparkles,
   Users,
   Wrench,
   X,
 } from 'lucide-react';
-import { GUIDE_BOOKS, type DocTabId, type GuideSection } from '@/lib/docs-content';
+import { guideBooksFor, type DocTabId, type GuideSection } from '@/lib/docs-content';
+import { useWorkspace } from '@/components/WorkspaceContext';
 import {
   FlowDiagramStrip,
   GuideAccordionList,
@@ -27,6 +29,7 @@ const TAB_ICONS: Record<DocTabId, React.ComponentType<{ className?: string }>> =
   'agentic-overview': Bot,
   'agentic-tools': Wrench,
   'waha-user-guide': Compass,
+  'outreach-guide': Megaphone,
 };
 
 function sectionMatchesQuery(section: GuideSection, q: string): boolean {
@@ -50,7 +53,14 @@ function sectionMatchesQuery(section: GuideSection, q: string): boolean {
 }
 
 export default function PanduanPage() {
-  const [activeBookId, setActiveBookId] = useState<DocTabId>('agentic-overview');
+  // Hanya buku & bagian untuk workspace yang sedang dibuka; menu khusus Admin disembunyikan dari operator.
+  const { activeWorkspace, currentUser } = useWorkspace();
+  const isAdmin = currentUser?.role === 'ADMIN';
+  const GUIDE_BOOKS = useMemo(() => guideBooksFor(activeWorkspace, isAdmin), [activeWorkspace, isAdmin]);
+  const [activeBookId, setActiveBookId] = useState<DocTabId>(GUIDE_BOOKS[0]?.id || 'agentic-overview');
+  useEffect(() => {
+    if (GUIDE_BOOKS.length && !GUIDE_BOOKS.some((b) => b.id === activeBookId)) setActiveBookId(GUIDE_BOOKS[0].id);
+  }, [GUIDE_BOOKS, activeBookId]);
   const [searchQuery, setSearchQuery] = useState('');
   const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
   const panelRefs = useRef<Record<string, HTMLDivElement | null>>({});
@@ -66,7 +76,7 @@ export default function PanduanPage() {
       cleanups.push(() => panel.removeEventListener('beforematch', onBeforeMatch));
     }
     return () => cleanups.forEach((fn) => fn());
-  }, []);
+  }, [GUIDE_BOOKS]);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
 
@@ -81,7 +91,7 @@ export default function PanduanPage() {
       }
     }
     return results;
-  }, [normalizedQuery]);
+  }, [GUIDE_BOOKS, normalizedQuery]);
 
   const selectBook = (bookId: DocTabId, focusTab = false) => {
     setActiveBookId(bookId);
@@ -125,13 +135,19 @@ export default function PanduanPage() {
             <div>
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#ECF6FA] border border-[#A7D6E7] text-[#00688E] text-[11px] font-bold mb-1.5">
                 <BookOpen className="w-3 h-3" />
-                <span>Pusat Panduan Interaktif WAHA &amp; Agentic CS</span>
+                <span>
+                  {activeWorkspace === 'OUTREACH'
+                    ? 'Pusat Panduan Workspace Outreach'
+                    : 'Pusat Panduan Interaktif WAHA & Agentic CS'}
+                </span>
               </div>
               <h1 className="text-[19px] font-bold text-[#0F232E] tracking-tight">
                 Panduan &amp; Dokumentasi Pengguna
               </h1>
               <p className="text-[12.5px] text-[#5C7685] mt-0.5">
-                Pelajari cara kerja Agentic CS Lapaq, 5 tools otomatisnya, serta panduan langkah demi langkah seluruh fitur dashboard.
+                {activeWorkspace === 'OUTREACH'
+                  ? 'Alur kerja tim Outreach: Database Outreach, broadcast lewat nomor Outreach, membalas calon seller, dan Funnel.'
+                  : 'Pelajari cara kerja Agentic CS Lapaq, 5 tools otomatisnya, serta panduan langkah demi langkah seluruh fitur dashboard.'}
               </p>
             </div>
 
@@ -142,7 +158,11 @@ export default function PanduanPage() {
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari topik: pgvector, Zero-Secret, Tiket, Broadcast..."
+                placeholder={
+                  activeWorkspace === 'OUTREACH'
+                    ? 'Cari topik: broadcast, kuota, funnel, skrip...'
+                    : 'Cari topik: pgvector, Zero-Secret, Tiket, Broadcast...'
+                }
                 aria-label="Cari di semua panduan"
                 className="w-full h-9 pl-9 pr-8 rounded-lg border border-[#B0C4CF] bg-[#F9FCFD] text-[12.5px] text-[#0F232E] placeholder-[#809AA8] focus:outline-none focus:bg-white focus:border-[#00688E]"
               />

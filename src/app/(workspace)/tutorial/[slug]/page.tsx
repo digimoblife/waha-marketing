@@ -12,28 +12,59 @@ import {
   Users,
 } from 'lucide-react';
 import {
-  TUTORIAL_CATEGORIES,
-  TUTORIALS,
+  categoriesForWorkspace,
   getAdjacentTutorials,
   getTutorialBySlug,
+  tutorialModeIn,
 } from '@/lib/tutorials-data';
 import InteractiveDemoPlayer from '@/components/tutorial/InteractiveDemoPlayer';
+import { getViewerFromCookies } from '@/lib/workspace';
+import { WORKSPACE_LABELS, isContentVisible } from '@/lib/workspace-shared';
 
-export function generateStaticParams() {
-  return TUTORIALS.map((t) => ({ slug: t.slug }));
-}
+// Isi dan tautan tutorial bergantung pada workspace yang sedang dibuka.
+export const dynamic = 'force-dynamic';
 
-export default function TutorialDetailPage({ params }: { params: { slug: string } }) {
+export default async function TutorialDetailPage({ params }: { params: { slug: string } }) {
   const tutorial = getTutorialBySlug(params.slug);
   if (!tutorial) {
     notFound();
   }
 
-  const category = TUTORIAL_CATEGORIES.find((c) => c.id === tutorial.categoryId);
-  const { prev, next } = getAdjacentTutorials(tutorial.slug);
+  const viewer = await getViewerFromCookies();
+  const workspace = viewer?.workspace || 'SUPPORT';
+  const isAdmin = viewer?.role === 'ADMIN';
+  if (!isAdmin && tutorial.audience === 'Admin') {
+    notFound();
+  }
+  if (!isContentVisible(tutorial.workspace, workspace)) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-6 bg-[#F4F8FA]">
+        <div className="max-w-[420px] rounded-xl bg-white border border-[#D1DEE5] p-6 text-center space-y-3">
+          <h1 className="text-[16px] font-bold text-[#0F232E]">Tutorial ini untuk workspace lain</h1>
+          <p className="text-[12.5px] text-[#5C7685] leading-relaxed">
+            &ldquo;{tutorial.title}&rdquo; hanya berlaku di workspace{' '}
+            {tutorial.workspace === 'ALL' ? '' : WORKSPACE_LABELS[tutorial.workspace]}. Anda sedang di workspace{' '}
+            {WORKSPACE_LABELS[workspace]}.
+          </p>
+          <Link
+            href="/tutorial"
+            className="inline-flex h-8 px-3 rounded-md bg-[#00688E] hover:bg-[#005575] text-white text-xs font-semibold items-center gap-1.5"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Lihat tutorial workspace ini
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  const mode = tutorialModeIn(tutorial, workspace);
+  const category = categoriesForWorkspace(workspace, isAdmin).find((c) => c.id === tutorial.categoryId);
+  const { prev, next } = getAdjacentTutorials(tutorial.slug, workspace, isAdmin);
   const related = tutorial.relatedSlugs
     .map((slug) => getTutorialBySlug(slug))
-    .filter((item): item is NonNullable<typeof item> => Boolean(item));
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+    .filter((item) => isContentVisible(item.workspace, workspace) && (isAdmin || item.audience !== 'Admin'));
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto bg-[#F4F8FA]">
@@ -102,16 +133,16 @@ export default function TutorialDetailPage({ params }: { params: { slug: string 
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-[#5C7685] shrink-0">
               <span
                 className={`inline-flex items-center px-2.5 py-1 rounded-md border font-bold ${
-                  tutorial.mode === 'manual'
+                  mode === 'manual'
                     ? 'bg-[#F4F8FA] text-[#435A68] border-[#D1DEE5]'
-                    : tutorial.mode === 'ai'
+                    : mode === 'ai'
                     ? 'bg-[#ECF6FA] text-[#00688E] border-[#A7D6E7]'
                     : 'bg-[#E7F8F1] text-[#0D6945] border-[#A7E7CB]'
                 }`}
               >
-                {tutorial.mode === 'manual'
+                {mode === 'manual'
                   ? 'Mode: Manual Operator'
-                  : tutorial.mode === 'ai'
+                  : mode === 'ai'
                   ? 'Mode: Agentic AI'
                   : 'Mode: Manual & AI'}
               </span>

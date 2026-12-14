@@ -19,11 +19,12 @@ import {
 } from 'lucide-react';
 import {
   POPULAR_SEARCH_CHIPS,
-  TUTORIAL_CATEGORIES,
-  TUTORIALS,
+  categoriesForWorkspace,
+  tutorialsForWorkspace,
   type TutorialCategoryId,
   type TutorialMode,
 } from '@/lib/tutorials-data';
+import { useWorkspace } from '@/components/WorkspaceContext';
 
 const MODE_META: Record<TutorialMode, { label: string; cls: string }> = {
   manual: {
@@ -56,6 +57,26 @@ export default function TutorialCatalogPage() {
   const [selectedMode, setSelectedMode] = useState<'all' | 'manual' | 'ai'>('all');
   const [completedSlugs, setCompletedSlugs] = useState<string[]>([]);
   const searchInputRef = useRef<HTMLInputElement>(null);
+  // Hanya tutorial workspace yang sedang dibuka (operator Outreach tidak melihat alur Support).
+  const { activeWorkspace, currentUser } = useWorkspace();
+  const isAdmin = currentUser?.role === 'ADMIN';
+  const TUTORIALS = useMemo(() => tutorialsForWorkspace(activeWorkspace, isAdmin), [activeWorkspace, isAdmin]);
+  const visibleCategories = useMemo(
+    () => categoriesForWorkspace(activeWorkspace, isAdmin),
+    [activeWorkspace, isAdmin]
+  );
+  const searchChips = useMemo(
+    () =>
+      POPULAR_SEARCH_CHIPS.filter((chip) =>
+        TUTORIALS.some((t) =>
+          [t.title, t.summary, t.slug, ...t.steps.flatMap((st) => [st.title, st.caption, st.detail])]
+            .join(' ')
+            .toLowerCase()
+            .includes(chip.query)
+        )
+      ),
+    [TUTORIALS]
+  );
 
   useEffect(() => {
     try {
@@ -101,18 +122,18 @@ export default function TutorialCatalogPage() {
         .toLowerCase();
       return hay.includes(normalized);
     });
-  }, [normalized, selectedCategory, selectedMode]);
+  }, [TUTORIALS, normalized, selectedCategory, selectedMode]);
 
   const quickStartItems = TUTORIALS.filter((t) => t.categoryId === 'mulai-cepat');
   const showQuickStartTrack =
-    selectedCategory === 'all' && selectedMode === 'all' && !normalized;
-  const otherCategories = TUTORIAL_CATEGORIES.filter((c) => {
+    quickStartItems.length > 0 && selectedCategory === 'all' && selectedMode === 'all' && !normalized;
+  const otherCategories = visibleCategories.filter((c) => {
     if (showQuickStartTrack && c.id === 'mulai-cepat') return false;
     return selectedCategory === 'all' || c.id === selectedCategory;
   });
 
-  const completedCount = completedSlugs.length;
-  const progressPct = Math.round((completedCount / TUTORIALS.length) * 100);
+  const completedCount = completedSlugs.filter((slug) => TUTORIALS.some((t) => t.slug === slug)).length;
+  const progressPct = TUTORIALS.length ? Math.round((completedCount / TUTORIALS.length) * 100) : 0;
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-y-auto bg-[#F4F8FA]">
@@ -126,7 +147,7 @@ export default function TutorialCatalogPage() {
                 <span>WAHA Interactive Studio</span>
               </span>
               <span className="text-[11px] font-mono text-[#5C7685]">
-                {TUTORIALS.length} demo · {TUTORIAL_CATEGORIES.length} topik
+                {TUTORIALS.length} demo · {visibleCategories.length} topik
               </span>
             </div>
             <h1 className="text-[20px] font-bold text-[#0F232E] tracking-tight">
@@ -213,7 +234,7 @@ export default function TutorialCatalogPage() {
               <span className="font-mono text-[11px] opacity-75">{TUTORIALS.length}</span>
             </button>
 
-            {TUTORIAL_CATEGORIES.map((cat) => {
+            {visibleCategories.map((cat) => {
               const Icon = CATEGORY_ICONS[cat.id];
               const count = TUTORIALS.filter((t) => t.categoryId === cat.id).length;
               const active = selectedCategory === cat.id;
@@ -238,7 +259,8 @@ export default function TutorialCatalogPage() {
             })}
           </nav>
 
-          {/* Mode Filter (Manual Operator vs Agentic AI) */}
+          {/* Mode Filter (Manual Operator vs Agentic AI); disembunyikan bila tak ada tutorial AI */}
+          {TUTORIALS.some((t) => t.mode !== 'manual') && (
           <div className="rounded-xl bg-white border border-[#D1DEE5] p-3.5 space-y-2 shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
             <div className="text-[11px] font-bold uppercase tracking-wider text-[#5C7685]">
               Filter Mode Kerja
@@ -266,6 +288,7 @@ export default function TutorialCatalogPage() {
               ))}
             </div>
           </div>
+          )}
 
           {/* Quick Search Chips */}
           <div className="rounded-xl bg-white border border-[#D1DEE5] p-3.5 space-y-2 shadow-[0_1px_2px_rgba(17,24,39,0.04)]">
@@ -273,7 +296,7 @@ export default function TutorialCatalogPage() {
               Pencarian Cepat
             </div>
             <div className="flex flex-wrap gap-1.5">
-              {POPULAR_SEARCH_CHIPS.map((chip) => (
+              {searchChips.map((chip) => (
                 <button
                   key={chip.label}
                   type="button"
