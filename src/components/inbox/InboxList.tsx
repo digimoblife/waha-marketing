@@ -6,6 +6,7 @@ import { formatDisplayPhone } from '@/lib/phone';
 import Select from '@/components/ui/Select';
 import { agentHelpLabel } from '@/lib/agent/help-labels';
 import { CONTACT_TYPE_LABEL, effectiveContactType, type ContactType } from '@/lib/contact-type';
+import { chatUserPart } from '@/lib/chat-key';
 
 export type TypeFilter = 'ALL' | ContactType;
 
@@ -379,7 +380,7 @@ export default function InboxList({
           filtered.map((c) => {
             const isSelected = c.id === selectedChatId;
             const displayName =
-              c.contact?.name || c.name || formatDisplayPhone(c.id.replace(/@.+$/, ''));
+              c.contact?.name || c.name || formatDisplayPhone(chatUserPart(c.id));
             const storeName = c.contact?.storeName || '';
             const contactType = c.isGroup ? null : effectiveContactType(c.contact);
             const typeChip = contactType === 'LEAD' || contactType === 'UNKNOWN' ? contactType : null;
@@ -434,6 +435,14 @@ export default function InboxList({
                   {/* Store name + Explicit Status & PIC badges */}
                   <div className="flex items-center justify-between gap-1.5 mt-0.5">
                     <span className="flex items-center gap-1 min-w-0">
+                      {c.numberLabel && (
+                        <span
+                          title="Nomor WhatsApp yang menerima chat ini"
+                          className="text-[10px] font-semibold px-1.5 py-[1px] rounded border shrink-0 bg-[#F1EDFB] border-[#D5CBF2] text-[#5B3FA8]"
+                        >
+                          via {c.numberLabel}
+                        </span>
+                      )}
                       {typeChip && (
                         <span
                           className={`text-[10px] font-semibold px-1.5 py-[1px] rounded border shrink-0 ${TYPE_CHIP[typeChip]}`}

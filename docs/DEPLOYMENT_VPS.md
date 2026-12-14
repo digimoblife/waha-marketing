@@ -30,6 +30,7 @@ Panduan men-deploy `waha-marketing` ke VPS produksi. Arsitektur: **Nginx (host, 
    - `WAHA_API_KEY` (kuat, acak), `JWT_SECRET` (acak, panjang).
    - `NEXT_PUBLIC_APP_URL=https://<domain>`.
    - `GEMINI_API_KEY`; `LAPAQ_INTERNAL_API_URL` + `INTERNAL_CS_API_KEY` bersifat opsional (kosong = mode `STANDALONE`).
+   - `WAHA_WEBHOOK_HMAC_KEY` (acak, panjang, mis. `openssl rand -hex 32`): WAHA menandatangani setiap webhook dan aplikasi menolak event tanpa tanda tangan yang cocok. Lihat "Mengaktifkan HMAC webhook" di bagian 8.
 5. Nginx: salin `nginx-waha.conf` ke `/etc/nginx/sites-available/<domain>`, symlink ke `sites-enabled`, lalu terbitkan TLS:
    ```bash
    sudo ln -s /etc/nginx/sites-available/<domain> /etc/nginx/sites-enabled/
@@ -86,7 +87,7 @@ docker compose -f docker-compose.prod.yml up -d --build web
 
 Catatan:
 - Periksa output dry-run (langkah 3). Bila ada `DROP COLUMN`/`DROP TABLE`, `prisma db push` akan **berhenti** dan meminta `--accept-data-loss`; jangan tambahkan flag itu sebelum backup diverifikasi dan perubahannya memang disengaja.
-- `npm run db:push` = `prisma db push` → `scripts/setup-pgvector-indexes.mjs` → `scripts/backfill-contact-type.mjs`. Ketiganya idempoten, aman diulang ("already in sync", backfill 0 baris).
+- `npm run db:push` = `prisma db push` → `scripts/setup-pgvector-indexes.mjs` → `scripts/backfill-contact-type.mjs` → `scripts/backfill-whatsapp-numbers.mjs` (mencatat sesi utama sebagai nomor "CS Utama" workspace Support). Semuanya idempoten, aman diulang ("already in sync", backfill 0 baris).
 - Script backfill/data baru di `scripts/` otomatis ikut terbawa karena image migrator dibangun dari kode yang sama.
 - Nama network berasal dari project compose `waha-marketing` + network `waha-marketing-net`. Bila berbeda, cek dengan `docker inspect waha-marketing-web --format '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}'`.
 - Image migrator boleh dihapus setelahnya: `docker image rm waha-marketing-migrator`.
@@ -151,11 +152,28 @@ Setelah stabil, kembali ke `main` dengan `git checkout main` begitu perbaikan su
 | Shell Postgres | `docker exec -it waha-marketing-postgres psql -U <user> -d <db>` |
 | Update bundel pengetahuan Lapaq | Generate lokal `npm run kb:extract-lapaq`, unggah via UI Admin, atau sertakan `data/lapaq-knowledge-bundle.json` pada deploy berikutnya |
 
+### Mengaktifkan HMAC webhook (sekali)
+
+Webhook WAHA dikirim lewat pengaturan global container `waha`, jadi kuncinya berlaku untuk semua nomor sekaligus. Kunci yang sama dibaca container `web` untuk verifikasi.
+
+```bash
+cd /opt/waha-marketing
+# 1. Tambahkan kunci ke .env server (sekali saja)
+echo "WAHA_WEBHOOK_HMAC_KEY=$(openssl rand -hex 32)" >> .env
+# 2. Recreate waha dan web bersamaan agar keduanya memakai kunci yang sama
+docker compose -f docker-compose.prod.yml up -d --build web waha
+```
+
+Catatan:
+- Recreate `waha` memutus koneksi WhatsApp sebentar; sesi tersambung lagi sendiri karena `./waha_sessions` tetap terpasang. Lakukan saat trafik sepi.
+- Sesi utama lama dibuat dengan webhook per sesi (tanpa HMAC) di samping webhook global, sehingga setiap event terkirim dua kali. Setelah HMAC aktif, salinan per sesi itu ditolak `401` (log `[Webhook] Rejected`). Event-nya tetap masuk lewat webhook global, tetapi bersihkan dengan tombol **Samakan konfigurasi** pada nomor itu di Pengaturan › Nomor WhatsApp. Sesi di-restart sebentar dan tetap tertaut.
+- Status HMAC terlihat di kartu **Keamanan Webhook** pada Pengaturan › Nomor WhatsApp.
+
 ## 9. Pemecahan Masalah
 
 - **`web` crash-loop / 502 dari Nginx**: cek `docker logs waha-marketing-web`; penyebab umum `DATABASE_URL` salah (host harus `postgres`) atau skema belum di-push (lihat "Bila skema Prisma berubah"; error Prisma `P2022` = kolom belum ada).
 - **Sesi WA offline setelah deploy**: pastikan `waha` tidak ikut di-recreate (gunakan `up -d --build web`, bukan tanpa nama service) dan `./waha_sessions` terpasang. Bila tetap offline, scan ulang QR di `/settings`.
-- **Webhook pesan tidak masuk**: `WHATSAPP_HOOK_URL` di compose harus `http://web:3050/api/webhook` dan container `web` sehat.
+- **Webhook pesan tidak masuk**: `WHATSAPP_HOOK_URL` di compose harus `http://web:3050/api/webhook` dan container `web` sehat. Bila log web berisi `[Webhook] Rejected: HMAC mismatch` atau `missing X-Webhook-Hmac header`, kunci `WAHA_WEBHOOK_HMAC_KEY` antara `waha` dan `web` tidak sama atau `waha` belum di-recreate setelah kunci diisi.
 - **Media tidak tampil**: periksa `NEXT_PUBLIC_APP_URL` (harus domain https produksi) dan izin tulis `public/uploads` (user container `nextjs`, uid 1001).
 - **Build kehabisan memori**: tambahkan swap atau bangun saat trafik sepi.
 
@@ -163,6 +181,6 @@ Setelah stabil, kembali ke `main` dengan `git checkout main` begitu perbaikan su
 
 - `.env` di server berizin `600`, tidak ada di git.
 - Port `8787` hanya di-bind ke `127.0.0.1`; akses publik hanya lewat Nginx + HTTPS.
-- Kata sandi admin bawaan sudah diganti; `JWT_SECRET` dan `WAHA_API_KEY` unik dan kuat (bukan nilai contoh di `.env.example`).
+- Kata sandi admin bawaan sudah diganti; `JWT_SECRET`, `WAHA_API_KEY`, dan `WAHA_WEBHOOK_HMAC_KEY` unik dan kuat (bukan nilai contoh di `.env.example`).
 - Nilai default di `docker-compose.prod.yml` (mis. `waha_secret_2026`) hanya fallback pengembangan; **selalu** override lewat `.env` server.
 - Rahasia penyedia infrastruktur internal Lapaq tidak boleh muncul di output publik (lihat `docs/SECURITY_AND_GUARDRAILS.md`).

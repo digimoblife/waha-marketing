@@ -31,6 +31,11 @@ services:
       WAHA_LOG_LEVEL: info
       WHATSAPP_HOOK_URL: http://web:3050/api/webhook
       WHATSAPP_HOOK_EVENTS: message.any,message.ack,session.status
+      # Berlaku untuk semua nomor (sesi). Kunci yang sama dipakai web untuk memverifikasi webhook.
+      WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY:-}
+      WHATSAPP_HOOK_RETRIES_POLICY: constant
+      WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: "2"
+      WHATSAPP_HOOK_RETRIES_ATTEMPTS: "15"
     volumes:
       - ./waha_sessions:/app/.sessions
     networks:
@@ -55,6 +60,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       LAPAQ_INTERNAL_API_URL: ${LAPAQ_INTERNAL_API_URL:-}
       INTERNAL_CS_API_KEY: ${INTERNAL_CS_API_KEY:-}
+      WAHA_WEBHOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY:-}
     volumes:
       - ./data:/app/data
       - ./public/uploads:/app/public/uploads

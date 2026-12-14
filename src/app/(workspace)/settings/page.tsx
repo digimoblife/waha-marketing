@@ -19,6 +19,7 @@ import {
   EyeOff,
 } from 'lucide-react';
 import { useWorkspace } from '@/components/WorkspaceContext';
+import WhatsappNumbersPanel from '@/components/settings/WhatsappNumbersPanel';
 import Select from '@/components/ui/Select';
 import type { BotMasterSwitch, DefaultChatAgentMode, LapaqConnectorMode } from '@/lib/settings';
 
@@ -55,7 +56,8 @@ function NumberSettings({
   </div>;
 }
 
-type SettingsTab = 'agent' | 'guardrail' | 'sla' | 'waha' | 'tags';
+type SettingsTab = 'numbers' | 'agent' | 'guardrail' | 'sla' | 'waha' | 'tags';
+const SETTINGS_TABS: SettingsTab[] = ['numbers', 'agent', 'guardrail', 'sla', 'waha', 'tags'];
 
 interface QuickNoteItem {
   id: string;
@@ -85,7 +87,7 @@ function AdminSettingsInner() {
 
   const initialTab = (searchParams.get('tab') as SettingsTab) || 'agent';
   const [activeTab, setActiveTab] = useState<SettingsTab>(
-    ['agent', 'guardrail', 'sla', 'waha', 'tags'].includes(initialTab) ? initialTab : 'agent'
+    SETTINGS_TABS.includes(initialTab) ? initialTab : 'agent'
   );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -191,7 +193,7 @@ function AdminSettingsInner() {
 
   useEffect(() => {
     const tabParam = searchParams.get('tab') as SettingsTab | null;
-    if (tabParam && ['agent', 'guardrail', 'sla', 'waha', 'tags'].includes(tabParam)) {
+    if (tabParam && SETTINGS_TABS.includes(tabParam)) {
       setActiveTab(tabParam);
     }
   }, [searchParams]);
@@ -496,6 +498,7 @@ function AdminSettingsInner() {
   };
 
   const tabs: Array<{ id: SettingsTab; label: string }> = [
+    { id: 'numbers', label: 'Nomor WhatsApp' },
     { id: 'agent', label: 'Agentic CS & Pengetahuan' },
     { id: 'guardrail', label: 'Guardrail Anti-Ban' },
     { id: 'sla', label: 'SLA & Jam Operasional' },
@@ -552,6 +555,8 @@ function AdminSettingsInner() {
 
             {/* Right Settings Panel */}
             <div className="space-y-5">
+              {activeTab === 'numbers' && <WhatsappNumbersPanel />}
+
               {activeTab === 'agent' && (
                 <>
                   {/* Card 0: Form Input Kunci API Gemini (Encrypted AES-256-GCM) */}
@@ -1238,7 +1243,7 @@ function AdminSettingsInner() {
                 </>
               )}
 
-              {activeTab !== 'agent' && (
+              {activeTab !== 'agent' && activeTab !== 'numbers' && (
                 <div className="bg-white border border-[#D1DEE5] rounded-lg shadow-[0_1px_2px_rgba(17,24,39,0.04)] overflow-hidden">
                   {activeTab === 'guardrail' && (
                     <>

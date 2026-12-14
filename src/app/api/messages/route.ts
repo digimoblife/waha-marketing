@@ -10,6 +10,7 @@ import { createLog } from '@/lib/logger';
 import { markMessageProcessed, extractStanzaId } from '@/lib/msg-cache';
 import { detectMediaType, downloadWahaMedia, isWahaInternalMediaUrl } from '@/lib/waha-media';
 import { cancelStoredChatTurns } from '@/lib/agent/turn-worker';
+import { chatJid, chatSession } from '@/lib/chat-key';
 
 export const dynamic = 'force-dynamic';
 
@@ -129,13 +130,14 @@ export async function POST(req: NextRequest) {
     const timestamp = new Date();
 
     // 1. Find or associate contact
-    const phone = sanitizePhone(chatId.replace(/@c\.us$/, '').replace(/@g\.us$/, '').replace(/@lid$/, ''));
+    const peerJid = chatJid(chatId);
+    const phone = sanitizePhone(peerJid.replace(/@c\.us$/, '').replace(/@g\.us$/, '').replace(/@lid$/, ''));
     const contact = await prisma.contact.findFirst({
       where: {
         OR: [
-          { jid: chatId },
+          { jid: peerJid },
           { phone },
-          { lid: chatId },
+          { lid: peerJid },
         ],
       },
     });
@@ -168,6 +170,7 @@ export async function POST(req: NextRequest) {
       where: { id: chatId },
       create: {
         id: chatId,
+        session: chatSession(chatId),
         name: displayName,
         lastMessage: messageSnippet,
         lastMessageAt: timestamp,
@@ -275,7 +278,7 @@ export async function POST(req: NextRequest) {
       });
     }
     const stanzaId = wahaRes?.key?.id || wahaRes?.id || wahaRes?._data?.id;
-    const msgId = stanzaId ? `true_${chatId}_${stanzaId}` : `out_${Date.now()}`;
+    const msgId = stanzaId ? `true_${peerJid}_${stanzaId}` : `out_${Date.now()}`;
 
     // Mark in memory cache so incoming webhook immediately ignores it
     if (stanzaId) markMessageProcessed(stanzaId);

@@ -5,6 +5,7 @@ import { createLog } from './logger';
 import { getWorkspaceSettings } from './settings';
 import { interpolateTemplate } from './template-utils';
 import { markMessageProcessed } from './msg-cache';
+import { PRIMARY_SESSION } from '@/lib/chat-key';
 
 const globalForWorker = globalThis as unknown as {
   activeBroadcastCampaigns?: Set<string>;
@@ -240,7 +241,7 @@ async function runBroadcastLoop(campaignId: string) {
       await prisma.$transaction([
         prisma.broadcastRecipient.update({
           where: { id: nextRecipient.id },
-          data: { status: 'SENT', sentAt: timestamp, error: null },
+          data: { status: 'SENT', session: PRIMARY_SESSION, sentAt: timestamp, error: null },
         }),
         prisma.broadcastCampaign.update({
           where: { id: campaignId },

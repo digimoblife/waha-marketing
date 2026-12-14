@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { CHAT_KEY_SEPARATOR, chatJid, chatKey, chatSession } from './chat-key';
 
 /**
  * Resolves a WhatsApp LID (e.g. "252381002506321@lid" or "252381002506321")
@@ -136,11 +137,21 @@ export async function healDuplicateLidChats(prismaClient: any): Promise<void> {
             data: { lid: existingTarget.lid || c.jid },
           })
           .catch(() => null);
+        // Hanya chat di nomor utama yang id-nya sama dengan JID kontak; pesan di chat nomor lain
+        // tetap di chatnya sendiri dan hanya dipindahkan kepemilikan kontaknya.
         await prismaClient.message
           .updateMany({
-            where: { OR: [{ chatId: c.jid }, { contactId: c.id }] },
+            where: {
+              OR: [
+                { chatId: c.jid },
+                { contactId: c.id, chatId: { not: { contains: CHAT_KEY_SEPARATOR } } },
+              ],
+            },
             data: { chatId: canonicalJid, contactId: existingTarget.id },
           })
+          .catch(() => null);
+        await prismaClient.message
+          .updateMany({ where: { contactId: c.id }, data: { contactId: existingTarget.id } })
           .catch(() => null);
         await prismaClient.supportIssue
           .updateMany({
@@ -171,16 +182,17 @@ export async function healDuplicateLidChats(prismaClient: any): Promise<void> {
     });
 
     for (const lc of lidChats) {
-      const rawLidDigits = String(lc.id).replace(/@lid$/, '');
+      const lcJid = chatJid(String(lc.id));
+      const rawLidDigits = lcJid.replace(/@lid$/, '');
       const resolvedPhone =
         (lc.contact?.jid && lc.contact.jid.endsWith('@c.us')
           ? lc.contact.jid.replace(/@c\.us$/, '')
           : null) ||
         (lc.contact?.phone && lc.contact.phone !== rawLidDigits ? lc.contact.phone : null) ||
-        resolveLidToPhone(lc.id);
+        resolveLidToPhone(lcJid);
 
       if (!resolvedPhone) continue;
-      const canonicalChatId = `${resolvedPhone}@c.us`;
+      const canonicalChatId = chatKey(chatSession(String(lc.id)), `${resolvedPhone}@c.us`);
       if (canonicalChatId === lc.id) continue;
 
       const targetChat = await prismaClient.chat.findUnique({
@@ -228,6 +240,7 @@ export async function healDuplicateLidChats(prismaClient: any): Promise<void> {
         await prismaClient.chat.create({
           data: {
             id: canonicalChatId,
+            session: lc.session,
             name: lc.contact?.name || lc.name,
             isGroup: false,
             status: lc.status,

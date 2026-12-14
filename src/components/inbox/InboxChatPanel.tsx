@@ -30,6 +30,7 @@ import { LEAD_STATUS_LABEL, effectiveContactType, parseLeadStatus } from '@/lib/
 import EmojiPickerPopover from './EmojiPickerPopover';
 import LinkPreviewCard from './LinkPreviewCard';
 import Select from '@/components/ui/Select';
+import { chatUserPart } from '@/lib/chat-key';
 
 interface InboxChatPanelProps {
   chatId: string;
@@ -193,11 +194,11 @@ export default function InboxChatPanel({
 
   const contact = chatData?.contact || null;
   const displayName =
-    contact?.name || chatData?.name || formatDisplayPhone(chatId.replace(/@.+$/, ''));
+    contact?.name || chatData?.name || formatDisplayPhone(chatUserPart(chatId));
   const storeName = contact?.storeName || '';
   const displayPhone = contact?.phone
     ? formatDisplayPhone(contact.phone)
-    : formatDisplayPhone(chatId.replace(/@.+$/, ''));
+    : formatDisplayPhone(chatUserPart(chatId));
   const initials = (storeName || displayName || 'WA')
     .split(/\s+/)
     .map((p: string) => p[0])

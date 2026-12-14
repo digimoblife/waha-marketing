@@ -5,6 +5,7 @@ import { markMessageProcessed } from '@/lib/msg-cache';
 import { outboundRejected, paceOutbound } from '@/lib/outbound-pacer';
 import { evaluateBotGate } from './security-guard';
 import type { DeliveryJournal } from './turn-control';
+import { chatJid } from '@/lib/chat-key';
 
 export async function sendAwayMessage(chatId: string, journal?: DeliveryJournal) {
   await paceOutbound('AWAY', async (waitAfterManual) => {
@@ -40,7 +41,7 @@ export async function sendAwayMessage(chatId: string, journal?: DeliveryJournal)
     if (!outboundRejected(result)) {
       const rawId = result?.key?.id ?? result?.id;
       const id = typeof rawId === 'string' && rawId.startsWith('true_') ? rawId
-        : typeof rawId === 'string' ? `true_${chatId}_${rawId}` : `away_${chatId}_${now.getTime()}`;
+        : typeof rawId === 'string' ? `true_${chatJid(chatId)}_${rawId}` : `away_${chatId}_${now.getTime()}`;
       markMessageProcessed(id);
       if (typeof rawId === 'string') markMessageProcessed(rawId);
       await prisma.chat.update({ where: { id: chatId }, data: { lastAwaySentAt: now } });

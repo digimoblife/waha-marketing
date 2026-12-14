@@ -6,6 +6,8 @@ import { healDuplicateLidChats, resolveLidToPhone } from '@/lib/lid';
 import { createLog } from '@/lib/logger';
 import { getWorkspaceSettings } from '@/lib/settings';
 import { cancelStoredChatTurns } from '@/lib/agent/turn-worker';
+import { PRIMARY_SESSION, chatJid, chatKey, chatSession } from '@/lib/chat-key';
+import { isAiAllowedForSession } from '@/lib/whatsapp-numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -56,7 +58,23 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({ chats });
+    // Label nomor untuk chat di luar nomor utama, agar operator tahu chat masuk lewat nomor mana.
+    const otherSessions = Array.from(new Set(chats.map((c) => c.session).filter((x) => x !== PRIMARY_SESSION)));
+    const labels = otherSessions.length
+      ? new Map(
+          (
+            await prisma.whatsappNumber.findMany({
+              where: { session: { in: otherSessions } },
+              select: { session: true, label: true },
+            })
+          ).map((n) => [n.session, n.label])
+        )
+      : new Map<string, string>();
+    const withLabels = chats.map((c) =>
+      c.session === PRIMARY_SESSION ? c : { ...c, numberLabel: labels.get(c.session) || c.session }
+    );
+
+    return NextResponse.json({ chats: withLabels });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
@@ -72,32 +90,35 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'chatId is required' }, { status: 400 });
     }
 
-    let chatId = normalizeJid(rawChatId);
-    if (isLid(chatId)) {
-      const resolved = resolveLidToPhone(chatId);
+    // id chat bisa berprefix sesi ("<sesi>|<JID>"); tanpa prefix berarti nomor utama.
+    const session = chatSession(String(rawChatId));
+    let jid = normalizeJid(chatJid(String(rawChatId)));
+    if (isLid(jid)) {
+      const resolved = resolveLidToPhone(jid);
       if (resolved) {
-        chatId = `${sanitizePhone(resolved)}@c.us`;
+        jid = `${sanitizePhone(resolved)}@c.us`;
       }
     }
-    const phone = sanitizePhone(chatId.replace(/@c\.us$/, '').replace(/@g\.us$/, '').replace(/@lid$/, ''));
+    const phone = sanitizePhone(jid.replace(/@c\.us$/, '').replace(/@g\.us$/, '').replace(/@lid$/, ''));
 
     // Find contact if exists by jid, lid, or phone
     const contact = await prisma.contact.findFirst({
       where: {
         OR: [
-          { jid: chatId },
-          { lid: normalizeJid(rawChatId) },
+          { jid },
+          { lid: normalizeJid(chatJid(String(rawChatId))) },
           { phone },
         ],
       },
     });
     if (contact?.jid && contact.jid.endsWith('@c.us')) {
-      chatId = contact.jid;
+      jid = contact.jid;
     }
+    const chatId = chatKey(session, jid);
 
     const displayName = contact?.name || contact?.pushName || phone;
     const settings = await getWorkspaceSettings();
-    const initialMode = chatId.endsWith('@g.us')
+    const initialMode = jid.endsWith('@g.us') || !(await isAiAllowedForSession(session))
       ? 'HUMAN_TAKEOVER'
       : settings.agentConfig.defaultChatAgentMode || 'AI_ACTIVE';
 
@@ -106,6 +127,7 @@ export async function POST(req: NextRequest) {
       where: { id: chatId },
       create: {
         id: chatId,
+        session,
         name: displayName,
         isGroup: chatId.endsWith('@g.us'),
         agentMode: initialMode,

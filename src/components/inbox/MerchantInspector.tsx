@@ -23,6 +23,7 @@ import {
   effectiveContactType,
   parseLeadStatus,
 } from '@/lib/contact-type';
+import { chatJid, chatUserPart } from '@/lib/chat-key';
 
 interface MerchantInspectorProps {
   chatId: string;
@@ -149,7 +150,7 @@ export default function MerchantInspector({
         const resC = await fetch('/api/contacts', {
           method: 'PATCH',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jid: chatId, name: chatData?.name || chatId.replace(/@.+$/, '') }),
+          body: JSON.stringify({ jid: chatJid(chatId), name: chatData?.name || chatUserPart(chatId) }),
         });
         const dC = await resC.json();
         targetContactId = dC.contact?.id;
@@ -299,7 +300,7 @@ export default function MerchantInspector({
 
   const displayPhone = contact?.phone
     ? formatDisplayPhone(contact.phone)
-    : formatDisplayPhone(chatId.replace(/@.+$/, ''));
+    : formatDisplayPhone(chatUserPart(chatId));
   const isLidChat = isLid(chatId);
   const reminderDue =
     chatData?.reminderAt && new Date(chatData.reminderAt).getTime() <= Date.now();

@@ -18,6 +18,7 @@ import {
 import { useWorkspace } from '@/components/WorkspaceContext';
 import { formatDisplayPhone } from '@/lib/phone';
 import Select from '@/components/ui/Select';
+import { chatUserPart } from '@/lib/chat-key';
 
 interface IssueItem {
   id: string;
@@ -471,10 +472,10 @@ export default function IssuesPage() {
                       issue.contact?.storeName ||
                       issue.contact?.name ||
                       issue.chat?.name ||
-                      issue.chatId.replace(/@.+$/, '');
+                      chatUserPart(issue.chatId);
                     const phoneDisplay = issue.contact?.phone
                       ? formatDisplayPhone(issue.contact.phone)
-                      : formatDisplayPhone(issue.chatId.replace(/@.+$/, ''));
+                      : formatDisplayPhone(chatUserPart(issue.chatId));
 
                     return (
                       <tr key={issue.id} className="hover:bg-[#FAFBFB] align-top">

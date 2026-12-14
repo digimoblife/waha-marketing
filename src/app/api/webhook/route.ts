@@ -17,6 +17,9 @@ import { wakeTurnWorker } from '@/lib/agent/turn-worker';
 import { sendAwayMessage } from '@/lib/agent/away-message';
 import { flagAgentHelp } from '@/lib/agent/admin-handoff';
 import { getOutboundStats } from '@/lib/outbound-pacer';
+import { PRIMARY_SESSION, chatKey } from '@/lib/chat-key';
+import { isAiAllowedForSession, recordNumberLimits } from '@/lib/whatsapp-numbers';
+import { verifyWebhookSignature } from '@/lib/webhook-signature';
 
 /**
  * WAHA Webhook Handler
@@ -29,15 +32,39 @@ export async function POST(req: NextRequest) {
   const receivedAt = new Date();
   let provisionalIds: string[] = [];
   try {
-    const payload = await req.json();
-    const event = payload.event;
-    const data = payload.payload;
+    const rawBody = await req.text();
+    const signature = verifyWebhookSignature(rawBody, req.headers);
+    if (!signature.ok) {
+      console.warn(`[Webhook] Rejected: ${signature.reason}`);
+      return NextResponse.json({ error: 'invalid signature' }, { status: 401 });
+    }
+    let payload: any;
+    try {
+      payload = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ ok: true, ignored: 'invalid_json' });
+    }
+    const event = payload?.event;
+    const data = payload?.payload;
+    // Nomor (sesi WAHA) yang menerima/mengirim event ini.
+    const session: string =
+      typeof payload?.session === 'string' && payload.session ? payload.session : PRIMARY_SESSION;
+
+    if (event === 'session.status') {
+      // Status batas kirim WhatsApp ikut dikirim di event WORKING (reachoutTimelock / messageCapping).
+      await recordNumberLimits(session, {
+        timelock: data?.data?.reachoutTimelock ?? null,
+        capping: data?.data?.messageCapping ?? null,
+        me: payload?.me ?? null,
+      }).catch((e) => console.warn('[Webhook] Could not record number limits:', e));
+      return NextResponse.json({ ok: true, processed: 'session.status' });
+    }
 
     if (!event || !data) {
       return NextResponse.json({ ok: true, ignored: true });
     }
 
-    console.log(`[Webhook] Received event: ${event}, fromMe: ${data?.fromMe}, from: ${data?.from}, to: ${data?.to}`);
+    console.log(`[Webhook] Received event: ${event} (${session}), fromMe: ${data?.fromMe}, from: ${data?.from}, to: ${data?.to}`);
 
     // 1. Handle incoming / outgoing message
     if (event === 'message' || event === 'message.any') {
@@ -151,29 +178,32 @@ export async function POST(req: NextRequest) {
       }
 
       // If there was an old temporary chat / contact created for this LID before it was resolved, migrate it
+      const rawChatKey = chatKey(session, rawChatId);
       if (mappedContact && isLid(rawChatId) && rawChatId !== mappedContact.jid
-        && !await prisma.agentTurnJob.count({ where: { chatId: rawChatId } })) {
+        && !await prisma.agentTurnJob.count({ where: { chatId: rawChatKey } })) {
         try {
           await prisma.message.updateMany({
-            where: { chatId: rawChatId },
-            data: { chatId: mappedContact.jid, contactId: mappedContact.id },
+            where: { chatId: rawChatKey },
+            data: { chatId: chatKey(session, normalizeJid(mappedContact.jid)), contactId: mappedContact.id },
           });
           await prisma.chat.deleteMany({
-            where: { id: rawChatId },
+            where: { id: rawChatKey },
           });
         } catch (e) {
           // ignore cleanup errors
         }
       }
 
-      // Canonical chat ID: use mapped contact's JID (normalized), or resolved phone JID, or fallback to canonicalJid
-      const chatId = mappedContact
+      // Canonical JID: use mapped contact's JID (normalized), or resolved phone JID, or fallback to canonicalJid
+      const jid = mappedContact
         ? normalizeJid(mappedContact.jid)
         : (resolvedPhone ? `${resolvedPhone}@c.us` : canonicalJid);
+      // Chat = percakapan antara kontak ini dan nomor (sesi) kita; satu kontak bisa punya chat di beberapa nomor.
+      const chatId = chatKey(session, jid);
 
       // Auto-migrate any stray messages that were logged under @s.whatsapp.net for this number
-      if (chatId.endsWith('@c.us')) {
-        const straySNetId = `${canonicalPhone}@s.whatsapp.net`;
+      if (jid.endsWith('@c.us')) {
+        const straySNetId = chatKey(session, `${canonicalPhone}@s.whatsapp.net`);
         if (!await prisma.agentTurnJob.count({ where: { chatId: straySNetId } })) {
           await prisma.message.updateMany({
             where: { chatId: straySNetId },
@@ -206,8 +236,8 @@ export async function POST(req: NextRequest) {
               { id: safeStanza },
               { id: { endsWith: safeStanza } },
               { id: { contains: `_${safeStanza}_` } }, // group IDs end with the participant JID
-              { id: `true_${chatId}_${safeStanza}` },
-              { id: `false_${chatId}_${safeStanza}` },
+              { id: `true_${jid}_${safeStanza}` },
+              { id: `false_${jid}_${safeStanza}` },
             ] : []),
           ],
         },
@@ -264,8 +294,8 @@ export async function POST(req: NextRequest) {
         data._data?.verifiedName ||
         null;
 
-      const rawPhone = (resolvedPhone || chatId).replace(/@c\.us$/, '').replace(/@g\.us$/, '').replace(/@lid$/, '');
-      const phone = isLid(chatId) ? rawPhone : sanitizePhone(rawPhone);
+      const rawPhone = (resolvedPhone || jid).replace(/@c\.us$/, '').replace(/@g\.us$/, '').replace(/@lid$/, '');
+      const phone = isLid(jid) ? rawPhone : sanitizePhone(rawPhone);
       
       // Local persistence for WAHA internal media URL
       let mediaUrl = rawMediaUrl;
@@ -320,7 +350,7 @@ export async function POST(req: NextRequest) {
       const defaultDisplayName =
         mappedContact?.name ||
         pushName ||
-        (isLid(chatId) ? `WhatsApp User (${phone.slice(-6)})` : phone);
+        (isLid(jid) ? `WhatsApp User (${phone.slice(-6)})` : phone);
 
       // Ensure Contact exists if not mapped
       if (!mappedContact && !chatId.endsWith('@g.us')) {
@@ -339,10 +369,10 @@ export async function POST(req: NextRequest) {
         } else {
           try {
             mappedContact = await prisma.contact.upsert({
-              where: { jid: chatId },
+              where: { jid },
               create: {
                 phone,
-                jid: chatId,
+                jid,
                 lid: isLid(rawChatId) ? rawChatId : null,
                 pushName,
                 name: defaultDisplayName,
@@ -356,7 +386,7 @@ export async function POST(req: NextRequest) {
           } catch (error) {
             if (!error || typeof error !== 'object' || !('code' in error) || error.code !== 'P2002') throw error;
             // A different inbound request may have created the same contact first.
-            mappedContact = await prisma.contact.findFirst({ where: { OR: [{ jid: chatId }, { phone }] } });
+            mappedContact = await prisma.contact.findFirst({ where: { OR: [{ jid }, { phone }] } });
             if (!mappedContact) throw error;
           }
         }
@@ -381,7 +411,9 @@ export async function POST(req: NextRequest) {
 
       // Step 1: Ensure Chat record exists first (so foreign key on Message is valid)
       const wsSettings = await getWorkspaceSettings();
-      const initialAgentMode = chatId.endsWith('@g.us')
+      // Fase 1: chat di nomor selain Support (mis. Outreach) ditangani operator, bukan AI CS.
+      const aiAllowed = await isAiAllowedForSession(session);
+      const initialAgentMode = chatId.endsWith('@g.us') || !aiAllowed
         ? 'HUMAN_TAKEOVER'
         : wsSettings.agentConfig.defaultChatAgentMode || 'AI_ACTIVE';
 
@@ -392,6 +424,7 @@ export async function POST(req: NextRequest) {
           name: mappedContact?.name || mappedContact?.pushName || defaultDisplayName,
           isGroup: chatId.endsWith('@g.us'),
           agentMode: initialAgentMode,
+          session,
           lastMessage: lastMsgSnippet,
           lastMessageAt: timestamp,
           unreadCount: 0,
@@ -428,7 +461,7 @@ export async function POST(req: NextRequest) {
             },
           });
 
-          if (!fromMe) {
+          if (!fromMe && aiAllowed) {
             await storeInboundTurn(tx, { chatId, messageId: msgId, senderPhone: phone, receivedAt, settings: wsSettings });
           }
           return tx.chat.update({
@@ -492,12 +525,9 @@ export async function POST(req: NextRequest) {
           }
 
           // 3b. Agentic CS Gate & Debouncer (takes priority over static Away Message when Bot is active)
-          const botGate = evaluateBotGate({
-            fromMe: false,
-            chatId,
-            agentMode: updatedChat.agentMode,
-            settings,
-          });
+          const botGate = aiAllowed
+            ? evaluateBotGate({ fromMe: false, chatId, agentMode: updatedChat.agentMode, settings })
+            : { shouldProcess: false, reason: 'number_not_served_by_ai' };
 
           // Only messages the agent accepted can need a handoff. While the agent is OFF or
           // outside its schedule, operators work the inbox normally and nothing is flagged.
@@ -507,7 +537,7 @@ export async function POST(req: NextRequest) {
           const needsHandoff = botGate.shouldProcess ? blocked : null;
           if (needsHandoff) await flagAgentHelp(chatId, needsHandoff, receivedAt);
 
-          if ((!botGate.shouldProcess || needsHandoff) && settings.slaHours.awayEnabled
+          if (aiAllowed && (!botGate.shouldProcess || needsHandoff) && settings.slaHours.awayEnabled
             && !updatedChat.isGroup && chatId !== 'status@broadcast' && updatedChat.agentMode !== 'HUMAN_TAKEOVER'
             && settings.slaHours.awayMessage
             && isOutsideWorkingHours(new Date(), settings.slaHours.workStart, settings.slaHours.workEnd)) {

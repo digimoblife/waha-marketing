@@ -32,6 +32,7 @@ import {
 import { turnControl, type DeliveryJournal, type TurnResult } from './turn-control';
 import { GeminiAdmissionError } from './gemini-limiter';
 import { getOutboundStats, OutboundBlocked, paceOutbound, type OutboundKind } from '@/lib/outbound-pacer';
+import { chatJid } from '@/lib/chat-key';
 
 export const SUPPORTED_GEMINI_MODELS = {
   primary: [
@@ -429,7 +430,7 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
   const safeReplyTo =
     params.replyToMsgId &&
     !params.replyToMsgId.startsWith('out_') &&
-    params.replyToMsgId.includes(params.chatId)
+    params.replyToMsgId.includes(chatJid(params.chatId))
       ? params.replyToMsgId
       : undefined;
 
@@ -547,7 +548,7 @@ async function deliverAgentMessage(params: AgentDeliveryParams): Promise<AgentDe
     typeof rawStanza === 'string' && rawStanza
       ? rawStanza.startsWith('true_')
         ? rawStanza
-        : `true_${params.chatId}_${rawStanza}`
+        : `true_${chatJid(params.chatId)}_${rawStanza}`
       : `ai_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
 
   if (typeof rawStanza === 'string' && rawStanza) {

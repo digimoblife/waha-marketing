@@ -10,38 +10,38 @@ generator client {
 }
 
 model Contact {
-  id                  String        @id @default(cuid())
-  phone               String        @unique
-  jid                 String        @unique
-  lid                 String?       @unique
+  id                  String    @id @default(cuid())
+  phone               String    @unique
+  jid                 String    @unique
+  lid                 String?   @unique
   name                String?
   pushName            String?
   profilePicUrl       String?
-  isWAUser            Boolean       @default(true)
-  contactType         String        @default("UNKNOWN") // "MERCHANT" | "LEAD" | "UNKNOWN" (lihat src/lib/contact-type.ts)
-  leadStatus          String?       // Khusus LEAD: "NEW" | "CONTACTED" | "INTERESTED" | "LOST"
-  leadSource          String?       // Khusus LEAD: asal prospek, mis. "Expo UMKM Des 2026"
-  leadConvertedAt     DateTime?     // Waktu prospek dijadikan merchant
-  tags                String?       // comma-separated tags e.g. "Customer,Lead"
-  notes               String?       // legacy single note (migrated/compatible with ContactNote)
-  storeName           String?       // Nama Toko
-  businessCategory    String?       // Kategori Bisnis (e.g. Kuliner, Fashion)
-  email               String?       // Email Merchant
-  accountCreatedAt    String?       // Tanggal Pembuatan Akun di Lapaq
-  address             String?       // Alamat Toko / Kota
-  lapaqStoreSlug      String?       // Slug toko di Lapaq (e.g. "warung-kopi-mantap")
-  onboardingStage     String?       // "DRAFT" | "NO_CATEGORY" | "NO_PRODUCT" | "ACTIVE" | "UNKNOWN"
-  productCount        Int?          // Cache jumlah produk terakhir yang diketahui
-  installedAddOnsJson String?       // Cache ringkasan add-on aktif non-rahasia
-  lastLapaqSyncAt     DateTime?     // Waktu sinkronisasi status toko terakhir
-  createdAt           DateTime      @default(now())
-  updatedAt           DateTime      @updatedAt
+  isWAUser            Boolean   @default(true)
+  contactType         String    @default("UNKNOWN") // "MERCHANT" | "LEAD" | "UNKNOWN" (lihat src/lib/contact-type.ts)
+  leadStatus          String? // Khusus LEAD: "NEW" | "CONTACTED" | "INTERESTED" | "LOST"
+  leadSource          String? // Khusus LEAD: asal prospek, mis. "Expo UMKM Des 2026"
+  leadConvertedAt     DateTime? // Waktu prospek dijadikan merchant
+  tags                String? // comma-separated tags e.g. "Customer,Lead"
+  notes               String? // legacy single note (migrated/compatible with ContactNote)
+  storeName           String? // Nama Toko
+  businessCategory    String? // Kategori Bisnis (e.g. Kuliner, Fashion)
+  email               String? // Email Merchant
+  accountCreatedAt    String? // Tanggal Pembuatan Akun di Lapaq
+  address             String? // Alamat Toko / Kota
+  lapaqStoreSlug      String? // Slug toko di Lapaq (e.g. "warung-kopi-mantap")
+  onboardingStage     String? // "DRAFT" | "NO_CATEGORY" | "NO_PRODUCT" | "ACTIVE" | "UNKNOWN"
+  productCount        Int? // Cache jumlah produk terakhir yang diketahui
+  installedAddOnsJson String? // Cache ringkasan add-on aktif non-rahasia
+  lastLapaqSyncAt     DateTime? // Waktu sinkronisasi status toko terakhir
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
-  chats               Chat[]
-  messages            Message[]
-  contactNotes        ContactNote[]
-  merchantMemory      MerchantMemory?
-  supportIssues       SupportIssue[]
+  chats          Chat[]
+  messages       Message[]
+  contactNotes   ContactNote[]
+  merchantMemory MerchantMemory?
+  supportIssues  SupportIssue[]
 
   @@index([phone])
   @@index([lid])
@@ -66,38 +66,41 @@ model ContactNote {
 }
 
 model Chat {
-  id               String         @id // jid e.g. "628123456789@c.us" or "...@lid"
-  name             String?
-  isGroup          Boolean        @default(false)
-  unreadCount      Int            @default(0)
-  lastMessage      String?
-  lastMessageAt    DateTime?
-  lastInboundAt    DateTime?
-  lastAwaySentAt   DateTime?
-  status           String         @default("OPEN") // "OPEN" | "FOLLOW_UP" | "RESOLVED"
-  agentMode        String         @default("AI_ACTIVE") // "AI_ACTIVE" | "STEP_BY_STEP" | "WAITING_TECH" | "HUMAN_TAKEOVER"
-  activeGuideState String?        // JSON posisi langkah panduan aktif
-  campaignContext  String?        // JSON konteks kampanye sapaan proaktif
-  aiTurnCountToday Int            @default(0)
-  aiTurnResetDate  String?        // YYYY-MM-DD WIB terakhir counter di-reset
-  assigneeId       String?
-  assignee         User?          @relation("AssignedChats", fields: [assigneeId], references: [id], onDelete: SetNull)
-  reminderAt       DateTime?
-  reminderNote     String?
-  agentHelpReason  String?
-  agentHelpSince   DateTime?
-  agentHelpLatest  DateTime?
+  id                      String    @id // jid e.g. "628123456789@c.us" or "...@lid"
+  name                    String?
+  isGroup                 Boolean   @default(false)
+  unreadCount             Int       @default(0)
+  lastMessage             String?
+  lastMessageAt           DateTime?
+  lastInboundAt           DateTime?
+  lastAwaySentAt          DateTime?
+  status                  String    @default("OPEN") // "OPEN" | "FOLLOW_UP" | "RESOLVED"
+  agentMode               String    @default("AI_ACTIVE") // "AI_ACTIVE" | "STEP_BY_STEP" | "WAITING_TECH" | "HUMAN_TAKEOVER"
+  activeGuideState        String? // JSON posisi langkah panduan aktif
+  campaignContext         String? // JSON konteks kampanye sapaan proaktif
+  aiTurnCountToday        Int       @default(0)
+  aiTurnResetDate         String? // YYYY-MM-DD WIB terakhir counter di-reset
+  assigneeId              String?
+  assignee                User?     @relation("AssignedChats", fields: [assigneeId], references: [id], onDelete: SetNull)
+  reminderAt              DateTime?
+  reminderNote            String?
+  agentHelpReason         String?
+  agentHelpSince          DateTime?
+  agentHelpLatest         DateTime?
   agentHelpAcknowledgedAt DateTime?
-  agentPendingAt   DateTime?
-  contactId        String?
-  contact          Contact?       @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  createdAt        DateTime       @default(now())
-  updatedAt        DateTime       @updatedAt
+  agentPendingAt          DateTime?
+  contactId               String?
+  contact                 Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  // Sesi WAHA (nomor WhatsApp kita) tempat chat ini berlangsung. Chat di sesi utama memakai id = JID;
+  // chat di nomor lain memakai id = "<sesi>|<JID>" (lihat src/lib/chat-key.ts).
+  session                 String    @default("default")
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
 
-  agentSequence    Int            @default(0)
-  agentTurnJobs    AgentTurnJob[]
-  messages         Message[]
-  supportIssues    SupportIssue[]
+  agentSequence Int            @default(0)
+  agentTurnJobs AgentTurnJob[]
+  messages      Message[]
+  supportIssues SupportIssue[]
 
   @@index([lastMessageAt])
   @@index([updatedAt])
@@ -106,6 +109,7 @@ model Chat {
   @@index([agentPendingAt])
   @@index([assigneeId])
   @@index([reminderAt])
+  @@index([session])
 }
 
 model AgentTurnJob {
@@ -145,17 +149,17 @@ model AgentTurnJob {
 }
 
 model AgentDelivery {
-  id           String       @id @default(cuid())
-  jobId        String
-  job          AgentTurnJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  kind         String
-  status       String       @default("PENDING")
-  attempt      Int
-  token        String       @unique
-  expiresAt    DateTime
-  wahaId       String?
-  createdAt    DateTime     @default(now())
-  finishedAt   DateTime?
+  id         String       @id @default(cuid())
+  jobId      String
+  job        AgentTurnJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  kind       String
+  status     String       @default("PENDING")
+  attempt    Int
+  token      String       @unique
+  expiresAt  DateTime
+  wahaId     String?
+  createdAt  DateTime     @default(now())
+  finishedAt DateTime?
 
   @@unique([jobId, kind, attempt])
   @@index([status, expiresAt])
@@ -171,14 +175,14 @@ model Message {
   isAiGenerated Boolean  @default(false)
   outboundKind  String?
   body          String?
-  mediaType     String?  // "text" | "image" | "document" | "audio" | "video"
+  mediaType     String? // "text" | "image" | "document" | "audio" | "video"
   mediaUrl      String?
   fileName      String?
   ackStatus     Int      @default(0) // 0: Pending, 1: Sent, 2: Delivered, 3: Read
   quotedMsgId   String?
-  quotedBody    String?  // Snippet of quoted message
-  quotedSender  String?  // Sender name of quoted message (e.g. "Anda" or "Rizky")
-  senderName    String?  // Sender display name (especially useful for group chats)
+  quotedBody    String? // Snippet of quoted message
+  quotedSender  String? // Sender name of quoted message (e.g. "Anda" or "Rizky")
+  senderName    String? // Sender display name (especially useful for group chats)
   timestamp     DateTime @default(now())
 
   @@index([chatId, timestamp])
@@ -186,14 +190,14 @@ model Message {
 }
 
 model User {
-  id             String         @id @default(cuid())
-  username       String         @unique
-  password       String
-  name           String
-  role           String         @default("ADMIN") // "ADMIN" or "OPERATOR"
-  isActive       Boolean        @default(true)
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  name      String
+  role      String   @default("ADMIN") // "ADMIN" or "OPERATOR"
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   assignedChats  Chat[]         @relation("AssignedChats")
   resolvedIssues SupportIssue[] @relation("ResolvedIssues")
@@ -214,26 +218,26 @@ model MessageTemplate {
 }
 
 model BroadcastCampaign {
-  id               String               @id @default(cuid())
+  id               String    @id @default(cuid())
   name             String
   templateId       String?
   messageBody      String
   mediaUrl         String?
-  delayMinSec      Int                  @default(10)
-  delayMaxSec      Int                  @default(20)
-  status           String               @default("DRAFT") // "DRAFT" | "RUNNING" | "PAUSED" | "COMPLETED" | "CANCELLED"
-  audience         String               @default("MERCHANT") // "MERCHANT" | "LEAD"
-  enableAiFollowup Boolean              @default(false)
-  campaignGoal     String?              // Konteks tujuan kampanye bagi AI saat penerima membalas
-  totalCount       Int                  @default(0)
-  sentCount        Int                  @default(0)
-  failedCount      Int                  @default(0)
+  delayMinSec      Int       @default(10)
+  delayMaxSec      Int       @default(20)
+  status           String    @default("DRAFT") // "DRAFT" | "RUNNING" | "PAUSED" | "COMPLETED" | "CANCELLED"
+  audience         String    @default("MERCHANT") // "MERCHANT" | "LEAD"
+  enableAiFollowup Boolean   @default(false)
+  campaignGoal     String? // Konteks tujuan kampanye bagi AI saat penerima membalas
+  totalCount       Int       @default(0)
+  sentCount        Int       @default(0)
+  failedCount      Int       @default(0)
   createdById      String?
   createdByName    String?
-  createdAt        DateTime             @default(now())
+  createdAt        DateTime  @default(now())
   completedAt      DateTime?
 
-  recipients       BroadcastRecipient[]
+  recipients BroadcastRecipient[]
 
   @@index([status])
   @@index([createdAt])
@@ -252,19 +256,20 @@ model BroadcastRecipient {
   status           String            @default("QUEUED") // "QUEUED" | "SENT" | "FAILED"
   error            String?
   sentAt           DateTime?
+  session          String? // Nomor (sesi WAHA) yang mengirim pesan ini
 
   @@index([campaignId, status])
 }
 
 model KnowledgeChunk {
   id             String                      @id @default(cuid())
-  sourceType     String                      // "TUTORIAL" | "DEMO_UI" | "REPO_BUNDLE" | "RELEASE_NOTE" | "PUBLIC_FAQ" | "LOCKED_POLICY" | "QUICK_NOTE"
+  sourceType     String // "TUTORIAL" | "DEMO_UI" | "REPO_BUNDLE" | "RELEASE_NOTE" | "PUBLIC_FAQ" | "LOCKED_POLICY" | "QUICK_NOTE"
   sourceKey      String                      @unique
   title          String
   category       String                      @default("Umum")
   content        String
-  structuredMeta String?                     // JSON metadata (steps[], requires[], helpUrl, featureStatus)
-  contentHash    String                      // SHA-256 hash untuk deteksi perubahan konten
+  structuredMeta String? // JSON metadata (steps[], requires[], helpUrl, featureStatus)
+  contentHash    String // SHA-256 hash untuk deteksi perubahan konten
   isActive       Boolean                     @default(true)
   embedding      Unsupported("vector(768)")?
   createdAt      DateTime                    @default(now())
@@ -286,30 +291,30 @@ model MerchantMemory {
 }
 
 model SupportIssue {
-  id                 String      @id @default(cuid())
-  code               String      @unique // e.g. "ISS-0001"
+  id                 String    @id @default(cuid())
+  code               String    @unique // e.g. "ISS-0001"
   chatId             String
-  chat               Chat        @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  chat               Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
   contactId          String?
-  contact            Contact?    @relation(fields: [contactId], references: [id], onDelete: SetNull)
-  category           String      @default("TECHNICAL_BUG") // "TECHNICAL_BUG" | "UPLOAD_SAVE_ERROR" | "PAYMENT_WALLET" | "REFUND_REQUEST" | "OTHER"
+  contact            Contact?  @relation(fields: [contactId], references: [id], onDelete: SetNull)
+  category           String    @default("TECHNICAL_BUG") // "TECHNICAL_BUG" | "UPLOAD_SAVE_ERROR" | "PAYMENT_WALLET" | "REFUND_REQUEST" | "OTHER"
   title              String
   symptomSummary     String
   stepsTried         String?
-  screenshotUrls     String?     // JSON array string URL di /uploads/...
-  status             String      @default("OPEN") // "OPEN" | "IN_PROGRESS" | "RESOLVED"
+  screenshotUrls     String? // JSON array string URL di /uploads/...
+  status             String    @default("OPEN") // "OPEN" | "IN_PROGRESS" | "RESOLVED"
   techResolutionNote String?
   publicUserSolution String?
-  isReusableCase     Boolean     @default(false)
-  followupConsent    Boolean     @default(false)
+  isReusableCase     Boolean   @default(false)
+  followupConsent    Boolean   @default(false)
   followupSentAt     DateTime?
   resolvedById       String?
-  resolvedBy         User?       @relation("ResolvedIssues", fields: [resolvedById], references: [id], onDelete: SetNull)
+  resolvedBy         User?     @relation("ResolvedIssues", fields: [resolvedById], references: [id], onDelete: SetNull)
   resolvedAt         DateTime?
-  createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
-  caseMemory         CaseMemory?
+  caseMemory CaseMemory?
 
   @@index([status, createdAt])
   @@index([chatId])
@@ -337,14 +342,14 @@ model CaseMemory {
 
 model AppSetting {
   key       String   @id
-  value     String   // JSON serialized payload
+  value     String // JSON serialized payload
   updatedAt DateTime @updatedAt
 }
 
 model Log {
   id        String   @id @default(cuid())
-  type      String   // "MESSAGE_SENT" | "MESSAGE_RECEIVED" | "MEDIA_UPLOAD" | "SESSION_CHANGE" | "AUTH" | "BROADCAST" | "AGENT" | "SECURITY_WARNING" | "ERROR"
-  status    String   // "SUCCESS" | "ERROR" | "WARNING"
+  type      String // "MESSAGE_SENT" | "MESSAGE_RECEIVED" | "MEDIA_UPLOAD" | "SESSION_CHANGE" | "AUTH" | "BROADCAST" | "AGENT" | "SECURITY_WARNING" | "ERROR"
+  status    String // "SUCCESS" | "ERROR" | "WARNING"
   message   String
   details   String?
   error     String?
@@ -353,4 +358,24 @@ model Log {
   @@index([createdAt])
   @@index([status])
   @@index([type])
+}
+
+// Nomor WhatsApp yang tertaut ke aplikasi. Satu baris = satu sesi WAHA = satu workspace.
+model WhatsappNumber {
+  id              String    @id @default(cuid())
+  session         String    @unique // Nama sesi di WAHA, tidak bisa diubah setelah dibuat
+  label           String // Nama tampilan, mis. "CS Utama", "Outreach 1"
+  workspace       String    @default("SUPPORT") // "SUPPORT" | "OUTREACH"
+  phone           String? // Nomor akun tertaut (dari "me"), mis. "6281234567890"
+  pushName        String?
+  timelockActive  Boolean   @default(false) // Reachout timelock (error 463): kontak baru diblok WhatsApp
+  timelockEndsAt  DateTime?
+  cappingStatus   String? // NONE | FIRST_WARNING | SECOND_WARNING | CAPPED (error 475)
+  cappingUsed     Int?
+  cappingTotal    Int?
+  limitsCheckedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([workspace])
 }

@@ -4,6 +4,7 @@ import { normalizeJid } from '@/lib/phone';
 import { cancelStoredChatTurns } from '@/lib/agent/turn-worker';
 import { getRequestUser } from '@/lib/session-user';
 import { createLog } from '@/lib/logger';
+import { isAiAllowedForSession } from '@/lib/whatsapp-numbers';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,6 +24,16 @@ export async function PATCH(
 
     if (!['AI_ACTIVE', 'STEP_BY_STEP', 'WAITING_TECH', 'HUMAN_TAKEOVER'].includes(nextMode)) {
       return NextResponse.json({ error: 'agentMode tidak valid' }, { status: 400 });
+    }
+
+    if (nextMode !== 'HUMAN_TAKEOVER') {
+      const chat = await prisma.chat.findUnique({ where: { id: chatId }, select: { session: true } });
+      if (chat && !(await isAiAllowedForSession(chat.session))) {
+        return NextResponse.json(
+          { error: 'Chat di nomor ini dilayani operator. AI hanya aktif untuk nomor workspace Support.' },
+          { status: 400 }
+        );
+      }
     }
 
     if (nextMode === 'HUMAN_TAKEOVER') {

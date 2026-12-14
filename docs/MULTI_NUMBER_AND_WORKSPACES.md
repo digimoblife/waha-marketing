@@ -1,6 +1,6 @@
 # Multi-Nomor WhatsApp & Workspace Support / Outreach
 
-> Status: **keputusan desain disepakati (14 Des 2026), belum diimplementasikan.** Prototipe tampilan dibuat lebih dulu sebelum coding: [prototipe/multi-nomor-workspace.html](./prototipe/multi-nomor-workspace.html) (buka langsung di browser).
+> Status: **keputusan desain disepakati (14 Des 2026). Fase 1 diimplementasikan (lihat bagian 5); fase 2–3 belum.** Prototipe tampilan dibuat lebih dulu sebelum coding: [prototipe/multi-nomor-workspace.html](./prototipe/multi-nomor-workspace.html) (buka langsung di browser).
 
 ## 1. Latar Belakang
 
@@ -55,3 +55,12 @@ WAHA di VPS sudah versi `2026.10.1` (tier CORE). Sejak `2026.6.1` fitur multi-se
 - Jumlah pasti nomor Outreach dan batas kirim harian per nomor.
 - Isi basis pengetahuan Outreach (FAQ pendaftaran, keunggulan Lapaq, jawaban keberatan umum).
 - Dashboard funnel Outreach: usulan bentuk ada di layar 5 prototipe (tahapan Baru → Dihubungi → Membalas → Tertarik → Jadi Merchant, tabel per campaign/nomor/operator, daftar perlu ditindaklanjuti). Belum final. Hampir semua angkanya bisa dihitung dari data yang sudah ada: balasan dari pesan masuk setelah broadcast terkirim, konversi dari tanggal kontak dijadikan merchant, campaign asal dari daftar penerima broadcast. Yang belum ada hanya nomor WhatsApp asal, dan itu ikut tercatat saat multi-nomor dibangun (setiap pesan menyimpan nomor yang dipakai). Kolom "waktu balasan pertama" di penerima broadcast opsional, untuk mempercepat hitungan.
+
+## 5. Catatan Implementasi Fase 1
+
+- **Identitas chat per nomor**: chat di nomor utama tetap ber-id JID (data lama tidak diubah); chat di nomor lain ber-id `<sesi>|<JID>` (`src/lib/chat-key.ts`). Kolom `Chat.session` menyimpan nomornya. Klien WAHA membaca sesi tujuan dari id chat, sehingga balasan selalu keluar lewat nomor yang menerima chat.
+- **Tabel `WhatsappNumber`**: satu baris per sesi WAHA (nama, workspace, akun tertaut, status timelock/capping terakhir). Sesi utama tercatat otomatis sebagai "CS Utama" (Support) lewat `scripts/backfill-whatsapp-numbers.mjs`.
+- **Pengaturan › Nomor WhatsApp** (khusus Admin, API di `/api/admin/whatsapp-numbers`): tambah nomor (scan QR / kode pairing), start/restart/stop/logout, ubah nama & workspace, hapus, cek batas kirim, samakan konfigurasi sesi.
+- **Batas kirim WhatsApp**: status timelock (463) dan capping (475) dibaca dari event `session.status`, dari `/me` saat halaman dibuka, dan dari tombol cek manual. Fase 1 hanya menampilkan; jeda & pengalihan antrean otomatis masuk fase 2 bersama rolling broadcast.
+- **Webhook**: tetap lewat webhook global container WAHA (sesi baru tidak diberi webhook sendiri agar event tidak ganda). HMAC-SHA512 + retry diatur di env container; aplikasi memverifikasi bila `WAHA_WEBHOOK_HMAC_KEY` diisi.
+- **Batasan sementara (sampai fase 2/3)**: AI CS hanya memproses chat di nomor workspace Support; chat di nomor lain dibuat dalam mode ditangani operator dan mode AI-nya tidak bisa dinyalakan. Broadcast, chat baru dari Inbox, cek nomor, dan sinkron kontak masih lewat nomor utama, sehingga nomor utama dikunci di workspace Support. Inbox masih satu untuk semua nomor, dengan penanda "via <nama nomor>".

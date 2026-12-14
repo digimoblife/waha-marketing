@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { waha } from '@/lib/waha';
 import { prisma } from '@/lib/prisma';
+import { PRIMARY_SESSION } from '@/lib/chat-key';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,8 +37,9 @@ export async function POST(req: NextRequest) {
 
       // 2. Optional: reset database if requested by user
       if (body.resetDb) {
-        await prisma.message.deleteMany();
-        await prisma.chat.deleteMany();
+        // Hanya riwayat nomor utama; chat di nomor lain tidak ikut terhapus.
+        await prisma.message.deleteMany({ where: { chat: { session: PRIMARY_SESSION } } });
+        await prisma.chat.deleteMany({ where: { session: PRIMARY_SESSION } });
       }
 
       // 3. Immediately restart session so fresh QR code is generated for new number
