@@ -252,14 +252,14 @@ function ShellInner({
 
       {/* Expandable / Collapsible Architectural Sidebar Rail */}
       <aside
-        className={`fixed md:static inset-y-0 left-0 z-50 flex flex-col bg-[#F4F8FA] border-r border-[#D1DEE5] py-3 transition-all duration-200 shrink-0 ${
+        className={`fixed md:relative inset-y-0 left-0 z-50 flex flex-col bg-[#F4F8FA] border-r border-[#D1DEE5] py-3 transition-all duration-200 shrink-0 ${
           mobileNavOpen ? 'translate-x-0 w-[244px] shadow-2xl' : '-translate-x-full md:translate-x-0'
         } ${expanded ? 'md:w-[224px]' : 'md:w-[60px]'}`}
       >
         {/* Rail Header */}
         <div
           className={`flex items-center px-2.5 mb-2.5 ${
-            expanded || mobileNavOpen ? 'flex-row justify-between gap-2' : 'flex-col gap-1'
+            expanded || mobileNavOpen ? 'flex-row justify-between gap-2' : 'justify-center'
           }`}
         >
           <div className="flex items-center gap-2 min-w-0">
@@ -294,7 +294,12 @@ function ShellInner({
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
             title="Expand / Collapse Sidebar (⌘B)"
-            className="hidden md:flex w-7 h-6 rounded-md items-center justify-center text-[#5C7685] hover:bg-[#ECF6FA] hover:text-[#0F232E] transition cursor-pointer shrink-0"
+            aria-label={expanded ? 'Ciutkan sidebar' : 'Lebarkan sidebar'}
+            className={`hidden md:flex items-center justify-center text-[#5C7685] hover:text-[#0F232E] transition cursor-pointer shrink-0 ${
+              expanded
+                ? 'w-7 h-6 rounded-md hover:bg-[#ECF6FA]'
+                : 'absolute top-[17px] -right-3 z-10 w-6 h-6 rounded-full bg-white border border-[#D1DEE5] shadow-sm hover:border-[#B0C4CF]'
+            }`}
           >
             <ChevronRight
               className={`w-4 h-4 transition-transform duration-200 ${expanded ? 'rotate-180' : ''}`}
@@ -370,7 +375,7 @@ function ShellInner({
         )}
 
         {/* Navigation Links */}
-        <nav className="flex-1 overflow-y-auto px-2.5 space-y-1">
+        <nav className="flex-1 overflow-y-auto overflow-x-hidden px-2.5 space-y-1">
           {coreNav.map((item) => {
             const Icon = item.icon;
             const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -605,13 +610,27 @@ function ShellInner({
             className={`flex items-center rounded-lg ${
               expanded || mobileNavOpen
                 ? 'w-full h-10 px-2 bg-white border border-[#D1DEE5] justify-between gap-2'
-                : 'flex-col gap-1.5 pt-1'
+                : 'flex-col gap-1'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">
               <div
-                title={`${currentUser?.name || 'User'} (${currentUser?.role || 'OPERATOR'})`}
-                className="w-7 h-7 rounded-full bg-[#D1DEE5] border border-[#B0C4CF] text-[#0F232E] text-[11px] font-bold flex items-center justify-center shrink-0"
+                role={expanded || mobileNavOpen ? undefined : 'button'}
+                tabIndex={expanded || mobileNavOpen ? undefined : 0}
+                onClick={expanded || mobileNavOpen ? undefined : () => setPwModalOpen(true)}
+                onKeyDown={
+                  expanded || mobileNavOpen
+                    ? undefined
+                    : (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') setPwModalOpen(true);
+                      }
+                }
+                title={`${currentUser?.name || 'User'} (${currentUser?.role || 'OPERATOR'})${
+                  expanded || mobileNavOpen ? '' : ' · klik untuk ganti password'
+                }`}
+                className={`w-7 h-7 rounded-full bg-[#D1DEE5] border border-[#B0C4CF] text-[#0F232E] text-[11px] font-bold flex items-center justify-center shrink-0 ${
+                  expanded || mobileNavOpen ? '' : 'cursor-pointer hover:border-[#00688E]'
+                }`}
               >
                 {initials}
               </div>
@@ -632,7 +651,7 @@ function ShellInner({
                 type="button"
                 onClick={() => setPwModalOpen(true)}
                 title="Ganti password"
-                className="p-1.5 rounded-md text-[#5C7685] hover:text-[#00688E] hover:bg-[#ECF6FA] transition cursor-pointer shrink-0"
+                className={`${expanded || mobileNavOpen ? '' : 'hidden'} p-1.5 rounded-md text-[#5C7685] hover:text-[#00688E] hover:bg-[#ECF6FA] transition cursor-pointer shrink-0`}
               >
                 <KeyRound className="w-4 h-4" />
               </button>
