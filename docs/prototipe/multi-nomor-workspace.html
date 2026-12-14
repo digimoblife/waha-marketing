@@ -1,0 +1,395 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Prototipe Multi-Nomor &amp; Workspace</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#0F232E;background:#F4F8FA;font-size:13px}
+a{color:#00688E}
+button,select,input,textarea{font-family:inherit;font-size:inherit}
+button{cursor:pointer}
+.topbar{position:sticky;top:0;z-index:20;background:#0F232E;color:#fff;padding:10px 20px;display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.topbar h1{margin:0;font-size:14px;font-weight:700;margin-right:auto}
+.topbar .tab{height:30px;padding:0 12px;border-radius:6px;border:1px solid #435A68;background:none;color:#D1DEE5;font-size:12px;font-weight:600}
+.topbar .tab.on{background:#fff;color:#0F232E;border-color:#fff}
+.legend{font-size:11px;color:#B0C4CF;display:flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:22px;height:12px;border:2px dashed #A7D6E7;border-radius:3px}
+.new{outline:2px dashed #A7D6E7;outline-offset:3px}
+.app{display:flex;min-height:calc(100vh - 50px)}
+aside{width:232px;flex-shrink:0;border-right:1px solid #D1DEE5;padding:12px 10px;display:flex;flex-direction:column;gap:3px;position:relative}
+.nv{display:flex;align-items:center;gap:10px;height:34px;padding:0 10px;border-radius:8px;border:1px solid transparent;text-decoration:none;color:#5C7685;font-size:12.5px;background:none;width:100%;text-align:left}
+.nv:hover{background:#ECF6FA;color:#0F232E}
+.nv.on{background:#fff;border-color:#D1DEE5;color:#0F232E;font-weight:600}
+.sec{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#809AA8;padding:8px 10px 2px}
+.wsbtn{display:flex;align-items:center;gap:8px;padding:8px 10px;margin-bottom:6px;background:#fff;border:1px solid #D1DEE5;border-radius:8px;text-align:left;width:100%}
+.dot{width:8px;height:8px;border-radius:99px;flex-shrink:0}
+.menu{position:absolute;top:96px;left:10px;right:10px;z-index:5;background:#fff;border:1px solid #B0C4CF;border-radius:8px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:6px}
+.menu button{display:flex;gap:8px;align-items:center;padding:8px;border-radius:6px;border:0;background:none;width:100%;text-align:left}
+.menu button:hover{background:#F4F8FA}
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+.ph{background:#fff;border-bottom:1px solid #D1DEE5;padding:16px 28px;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.ph h2{margin:0;font-size:17px;font-weight:700}
+.ph p{margin:2px 0 0;font-size:12.5px;color:#5C7685}
+.body{padding:24px 28px}
+.card{background:#fff;border:1px solid #D1DEE5;border-radius:8px;box-shadow:0 1px 2px rgba(17,24,39,.04)}
+.ch{padding:14px 20px;border-bottom:1px solid #E8EFF3}
+.ch h3{margin:0;font-size:13.5px;font-weight:700}
+.ch p{margin:2px 0 0;font-size:11.5px;color:#5C7685}
+.cf{padding:10px 20px;border-top:1px solid #E8EFF3;background:#FAFBFB;font-size:11.5px;color:#5C7685}
+table{width:100%;border-collapse:collapse;font-size:12.5px}
+th{background:#F4F8FA;color:#435A68;font-size:11.5px;text-align:left;font-weight:600;padding:10px 12px}
+td{padding:12px;border-top:1px solid #E8EFF3;vertical-align:top}
+.chip{display:inline-block;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:600;border:1px solid}
+.sup{background:#ECF6FA;border-color:#A7D6E7;color:#00688E}
+.out{background:#F1EDFB;border-color:#D5CBF2;color:#5B3FA8}
+.ok{background:#E7F8F1;border-color:#A7E7CB;color:#0D6945}
+.warn{background:#FEF5E4;border-color:#F7D488;color:#8F5A05}
+.bad{background:#FDECEC;border-color:#F7B4B6;color:#9E1F23}
+.off{background:#F4F8FA;border-color:#D1DEE5;color:#435A68}
+.mono{font-family:ui-monospace,Menlo,monospace}
+.muted{color:#5C7685;font-size:11px}
+.ib{width:30px;height:30px;display:inline-grid;place-items:center;border-radius:6px;border:1px solid #D1DEE5;background:#fff;color:#435A68}
+.ib svg{width:14px;height:14px}
+.btn{height:32px;padding:0 12px;border-radius:6px;font-size:12px;font-weight:600;border:1px solid #B0C4CF;background:#fff}
+.btn.pri{background:#00688E;color:#fff;border-color:#00688E}
+.in{height:34px;padding:0 10px;border:1px solid #B0C4CF;border-radius:6px;background:#fff;width:100%}
+.fl{display:block;font-size:12px;font-weight:600;margin-bottom:4px}
+.bar{height:5px;border-radius:99px;background:#E8EFF3;overflow:hidden;margin-top:4px}
+.bar span{display:block;height:100%}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:80px 16px;z-index:30}
+.dialog{width:100%;max-width:460px;background:#fff;border:1px solid #B0C4CF;border-radius:10px;box-shadow:0 20px 50px rgba(0,0,0,.25);overflow:hidden}
+.seg{display:flex;gap:4px;padding:2px;background:#F4F8FA;border:1px solid #E8EFF3;border-radius:6px}
+.seg button{flex:1;height:30px;border-radius:4px;font-size:12px;font-weight:600;background:none;color:#5C7685;border:1px solid transparent}
+.seg button.on{background:#fff;color:#0F232E;border-color:#D1DEE5}
+.hint{max-width:1200px;margin:0 auto 14px;padding:10px 14px;border-radius:8px;background:#ECF6FA;border:1px solid #A7D6E7;font-size:12px;line-height:1.5;color:#0F232E}
+</style>
+</head>
+<body>
+<div class="topbar">
+  <h1>Prototipe Multi-Nomor &amp; Workspace</h1>
+  <button class="tab" data-screen="nomor">1. Nomor WhatsApp</button>
+  <button class="tab" data-screen="inbox">2. Inbox Outreach</button>
+  <button class="tab" data-screen="broadcast">3. Broadcast</button>
+  <button class="tab" data-screen="tim">4. Manajemen Tim</button>
+  <button class="tab" data-screen="funnel">5. Funnel Outreach</button>
+  <span class="legend"><i></i> = elemen baru</span>
+</div>
+<div class="app">
+  <aside id="sidebar"></aside>
+  <main id="main"></main>
+</div>
+<div id="modal"></div>
+
+<script>
+var S = { screen: 'nomor', ws: 'sup', menu: false, addOpen: false, method: 'qr', line: 'all' };
+function set(p) { Object.assign(S, p); render(); }
+
+var ICON = {
+  chat: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
+  ticket: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="4"/>',
+  store: '<path d="M2 7h20"/><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><path d="m2 7 4-4h12l4 4"/>',
+  send: '<path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+  grid: '<rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/>',
+  userplus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/>',
+  chart: '<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/>'
+};
+function ico(n) { return '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + ICON[n] + '</svg>'; }
+
+function nav(icon, label, screen, extra) {
+  var on = screen && S.screen === screen;
+  return '<button class="nv' + (on ? ' on' : '') + (extra && extra.isNew ? ' new' : '') + '"' + (screen ? ' data-go="' + screen + '"' : '') + '>' + ico(icon) + '<span style="flex:1">' + label + '</span>' + (extra && extra.badge ? '<span class="chip out" style="padding:0 6px">' + extra.badge + '</span>' : '') + '</button>';
+}
+
+function sidebar() {
+  var out = S.ws === 'out';
+  var col = out ? '#5B3FA8' : '#00688E';
+  var h = '<div style="padding:0 0 10px"><img src="../../public/lapaq-logo.png" alt="LAPAQ" style="height:28px"></div>';
+  h += '<button class="wsbtn new" id="wsToggle" style="border-color:' + (out ? '#D5CBF2' : '#D1DEE5') + '"><span class="dot" style="background:' + col + '"></span><span style="flex:1"><span style="display:block;font-size:10px;color:#5C7685">Workspace</span><span style="display:block;font-size:12.5px;font-weight:700">' + (out ? 'Outreach' : 'Support') + '</span></span><span style="font-size:11px;font-weight:600;color:' + col + '">Ganti ▾</span></button>';
+  if (S.menu) {
+    h += '<div class="menu" role="menu">'
+      + '<button data-ws="sup"><span class="dot" style="background:#00688E"></span><span style="flex:1"><b style="display:block;font-size:12.5px">Support</b><span class="muted">2 nomor · 3 chat belum dibaca</span></span>' + (out ? '' : '✓') + '</button>'
+      + '<button data-ws="out"><span class="dot" style="background:#5B3FA8"></span><span style="flex:1"><b style="display:block;font-size:12.5px">Outreach</b><span class="muted">4 nomor · 6 chat belum dibaca</span></span>' + (out ? '✓' : '') + '</button>'
+      + '<p style="margin:4px 8px 2px;font-size:10.5px;color:#809AA8">Hanya Admin yang bisa berpindah workspace.</p></div>';
+  }
+  if (out) {
+    h += nav('chat', 'Inbox Outreach', 'inbox', { badge: 6 });
+    h += nav('chart', 'Funnel Outreach', 'funnel', { isNew: true });
+    h += nav('userplus', 'Database Outreach');
+    h += nav('send', 'Broadcast Outreach', 'broadcast');
+    h += nav('file', 'Template Pesan');
+  } else {
+    h += nav('chat', 'Inbox &amp; Chat');
+    h += nav('ticket', 'Tiket Eskalasi');
+    h += nav('store', 'Database Merchant');
+    h += nav('send', 'Broadcast Merchant', 'broadcast');
+    h += nav('file', 'Template Pesan');
+  }
+  h += '<div class="sec">Admin</div>';
+  h += nav('grid', 'Overview Admin');
+  h += nav('users', 'Manajemen Tim', 'tim');
+  h += nav('gear', 'Pengaturan', 'nomor');
+  return h;
+}
+
+/* ---------- 1. Nomor WhatsApp ---------- */
+function screenNomor() {
+  var rows = [
+    ['CS Utama', 'support-1', 'sup', '0812-3456-7890', 'Lapaq Support', 'ok', 'Tersambung', 'ok', 'Normal', 'Tanpa batas', '42', 8, '#00688E'],
+    ['Broadcast Merchant', 'support-2', 'sup', '0812-9999-0000', 'Lapaq Info', 'ok', 'Tersambung', 'ok', 'Normal', 'Tanpa batas', '0', 0, '#00688E'],
+    ['Outreach 1', 'outreach-1', 'out', '0813-1111-2222', 'Lapaq Indonesia', 'ok', 'Tersambung', 'ok', 'Normal', 'Kuota 64/200 siklus ini', '64 / 150', 43, '#5B3FA8'],
+    ['Outreach 2', 'outreach-2', 'out', '0813-3333-4444', 'Lapaq Indonesia', 'ok', 'Tersambung', 'warn', 'Peringatan 1', 'Kuota 168/200, kurangi kirim', '138 / 150', 92, '#8F5A05'],
+    ['Outreach 3', 'outreach-3', 'out', '0813-5555-6666', 'Lapaq Indonesia', 'ok', 'Tersambung', 'bad', 'Dijeda WhatsApp', 'Kontak baru diblok s/d 15 Des 14:30', '150 / 150', 100, '#9E1F23'],
+    ['Outreach 4', 'outreach-4', 'out', 'Belum tertaut', 'Menunggu scan QR', 'warn', 'Scan QR', 'off', '-', '', '0 / 150', 0, '#5B3FA8']
+  ];
+  var act = '<div style="display:flex;gap:4px;justify-content:flex-end">'
+    + '<button class="ib" title="Mulai"><svg viewBox="0 0 24 24" fill="none" stroke="#0D6945" stroke-width="2"><path d="m7 4 12 8-12 8z"/></svg></button>'
+    + '<button class="ib" title="Restart"><svg viewBox="0 0 24 24" fill="none" stroke="#00688E" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></button>'
+    + '<button class="ib" title="Stop"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1"/></svg></button>'
+    + '<button class="ib" title="Logout"><svg viewBox="0 0 24 24" fill="none" stroke="#9A4A08" stroke-width="2" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></button>'
+    + '<button class="ib" title="Lainnya: ubah nama, pindah workspace, hapus">⋮</button></div>';
+  var tr = rows.map(function (r) {
+    return '<tr><td style="padding-left:16px"><b>' + r[0] + '</b><div class="muted mono">sesi: ' + r[1] + '</div></td>'
+      + '<td><span class="chip ' + r[2] + '">' + (r[2] === 'sup' ? 'Support' : 'Outreach') + '</span></td>'
+      + '<td><div class="mono" style="font-size:12px">' + r[3] + '</div><div class="muted">' + r[4] + '</div></td>'
+      + '<td><span class="chip ' + r[5] + '">' + r[6] + '</span></td>'
+      + '<td><span class="chip ' + r[7] + '">' + r[8] + '</span><div class="muted" style="margin-top:3px">' + r[9] + '</div></td>'
+      + '<td><b>' + r[10] + '</b><div class="bar" style="width:90px"><span style="width:' + r[11] + '%;background:' + r[12] + '"></span></div></td>'
+      + '<td style="padding-right:16px">' + act + '</td></tr>';
+  }).join('');
+  var tabs = ['Nomor WhatsApp', 'Agentic CS &amp; Pengetahuan', 'Guardrail Anti-Ban', 'SLA &amp; Jam Operasional', 'WAHA &amp; Webhook', 'Master Label / Tags'];
+  return '<div class="ph"><div><h2>Pengaturan Sistem</h2><p>Konfigurasi nomor WhatsApp, persona Agentic CS, guardrail anti-ban, dan jam operasional.</p></div></div>'
+    + '<div class="body" style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">'
+    + '<nav class="card" style="flex:0 1 220px;padding:6px;display:flex;flex-direction:column;gap:4px">'
+    + tabs.map(function (t, i) { return '<button class="' + (i === 0 ? 'new' : '') + '" style="text-align:left;padding:8px 12px;border:0;border-radius:6px;font-size:12.5px;' + (i === 0 ? 'background:#D3EBF3;color:#00688E;font-weight:600;outline-offset:-2px' : 'background:none;color:#435A68') + '">' + t + '</button>'; }).join('')
+    + '</nav>'
+    + '<div style="flex:999 1 640px;min-width:0;display:flex;flex-direction:column;gap:20px">'
+    + '<section class="card new" style="overflow:hidden"><div class="ch" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px"><div><h3>Nomor WhatsApp</h3><p>Satu nomor hanya untuk satu workspace. Hanya Admin yang bisa menambah atau mengubah nomor.</p></div>'
+    + '<div style="display:flex;gap:8px"><input class="in" style="width:190px;height:32px" placeholder="Cari nama atau nomor..."><select class="in" style="width:auto;height:32px"><option>Semua Workspace</option><option>Support</option><option>Outreach</option></select><button class="btn pri" id="openAdd">+ Tambah Nomor</button></div></div>'
+    + '<div style="overflow-x:auto"><table style="min-width:820px"><thead><tr><th style="padding-left:16px">Nama</th><th>Workspace</th><th>Akun Tertaut</th><th>Status</th><th>Batas Kirim WhatsApp</th><th>Terkirim Hari Ini</th><th style="text-align:right;padding-right:16px">Aksi</th></tr></thead><tbody>' + tr + '</tbody></table></div>'
+    + '<div class="cf">Nomor yang kena batas WhatsApp dijeda otomatis sampai batasnya selesai. Jangan restart atau scan ulang: itu tidak mempercepat.</div></section>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:20px">'
+    + '<section class="card new" style="flex:1 1 340px"><div class="ch"><h3>Rolling Nomor Outreach</h3><p>Broadcast Outreach dibagi bergiliran ke nomor Outreach yang aktif.</p></div><div style="padding:16px 20px;display:flex;flex-direction:column;gap:14px">'
+    + '<label><span class="fl">Batas kirim per nomor per hari</span><span style="display:flex;align-items:center;gap:8px"><input class="in" type="number" value="150" style="width:90px"><span class="muted" style="font-size:12px">pesan ke kontak baru</span></span></label>'
+    + '<label style="display:flex;gap:10px"><input type="checkbox" checked><span><b style="font-size:12px">Satu calon seller tetap di satu nomor</b><span class="muted" style="display:block">Follow-up selalu dari nomor yang pertama menghubungi.</span></span></label>'
+    + '<label style="display:flex;gap:10px"><input type="checkbox" checked><span><b style="font-size:12px">Alihkan antrean saat nomor dijeda WhatsApp</b><span class="muted" style="display:block">Sisa penerima pindah ke nomor Outreach lain yang masih punya kuota.</span></span></label></div></section>'
+    + '<section class="card new" style="flex:1 1 340px"><div class="ch"><h3>Keamanan Webhook</h3><p>Berlaku untuk semua nomor.</p></div><div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px;font-size:12px">'
+    + '<div style="display:flex;justify-content:space-between"><span>Tanda tangan HMAC</span><span class="chip ok">Aktif</span></div>'
+    + '<div style="display:flex;justify-content:space-between"><span>Kirim ulang event saat server sibuk</span><b style="color:#435A68">15× tiap 2 detik</b></div>'
+    + '<div style="display:flex;justify-content:space-between"><span>Abaikan event</span><b style="color:#435A68">Status WA, grup, channel</b></div>'
+    + '<div style="display:flex;justify-content:space-between"><span>Nama perangkat di HP</span><b style="color:#435A68">LAPAQ + nama nomor</b></div></div></section>'
+    + '</div></div></div>';
+}
+
+function modalAdd() {
+  if (!S.addOpen) return '';
+  var qr = S.method === 'qr';
+  var qrSvg = '<svg viewBox="0 0 21 21" width="120" height="120" style="flex-shrink:0;border:1px solid #D1DEE5;border-radius:6px;padding:6px"><rect width="7" height="7" fill="#0F232E"/><rect x="1" y="1" width="5" height="5" fill="#fff"/><rect x="2" y="2" width="3" height="3" fill="#0F232E"/><rect x="14" width="7" height="7" fill="#0F232E"/><rect x="15" y="1" width="5" height="5" fill="#fff"/><rect x="16" y="2" width="3" height="3" fill="#0F232E"/><rect y="14" width="7" height="7" fill="#0F232E"/><rect x="1" y="15" width="5" height="5" fill="#fff"/><rect x="2" y="16" width="3" height="3" fill="#0F232E"/><rect x="9" y="1" width="2" height="2" fill="#0F232E"/><rect x="9" y="9" width="3" height="3" fill="#0F232E"/><rect x="14" y="9" width="2" height="2" fill="#0F232E"/><rect x="17" y="11" width="3" height="2" fill="#0F232E"/><rect x="9" y="15" width="2" height="4" fill="#0F232E"/><rect x="13" y="15" width="4" height="2" fill="#0F232E"/><rect x="18" y="17" width="2" height="3" fill="#0F232E"/></svg>';
+  return '<div class="overlay" id="overlay"><div class="dialog" role="dialog" aria-label="Tambah nomor WhatsApp">'
+    + '<div style="padding:14px 16px;border-bottom:1px solid #D1DEE5;display:flex;justify-content:space-between;align-items:center"><b style="font-size:14.5px">Tambah Nomor WhatsApp</b><button class="closeAdd" style="border:0;background:none;font-size:18px;color:#5C7685">×</button></div>'
+    + '<div style="padding:16px;display:flex;flex-direction:column;gap:14px">'
+    + '<label><span class="fl">Nama Nomor</span><input class="in" value="Outreach 4"></label>'
+    + '<div><span class="fl">Workspace</span><div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">'
+    + '<label style="padding:10px;border:1px solid #D1DEE5;border-radius:8px;display:flex;gap:8px"><input type="radio" name="ws"><span><b>Support</b><span class="muted" style="display:block">Terima chat merchant</span></span></label>'
+    + '<label style="padding:10px;border:1px solid #00688E;background:#ECF6FA;border-radius:8px;display:flex;gap:8px"><input type="radio" name="ws" checked><span><b>Outreach</b><span class="muted" style="display:block">Hubungi calon seller</span></span></label></div></div>'
+    + '<div><span class="fl">Cara menautkan</span><div class="seg"><button data-method="qr" class="' + (qr ? 'on' : '') + '">Scan QR</button><button data-method="pair" class="' + (qr ? '' : 'on') + '">Kode Pairing</button></div></div>'
+    + (qr
+      ? '<div style="display:flex;gap:14px;align-items:center">' + qrSvg + '<p style="margin:0;font-size:12px;line-height:1.55;color:#435A68">Buka WhatsApp di HP nomor tersebut › Perangkat Tertaut › Tautkan Perangkat, lalu arahkan kamera ke kode ini. Kode diperbarui otomatis tiap 20 detik.</p></div>'
+      : '<label><span class="fl">Nomor HP yang ditautkan</span><input class="in mono" value="0813-5566-7788"></label><div style="padding:12px;border-radius:8px;background:#F4F8FA;border:1px solid #E8EFF3;text-align:center"><span class="muted">Masukkan kode ini di HP: Perangkat Tertaut › Tautkan dengan nomor telepon</span><div class="mono" style="font-size:22px;font-weight:700;letter-spacing:.12em;margin-top:4px">K7QD-2M9X</div></div>')
+    + '</div><div style="padding:12px 16px;border-top:1px solid #D1DEE5;background:#F4F8FA;display:flex;justify-content:flex-end;gap:8px"><button class="btn closeAdd">Batal</button><button class="btn pri closeAdd">Simpan &amp; Tautkan</button></div></div></div>';
+}
+
+/* ---------- 2. Inbox Outreach ---------- */
+function screenInbox() {
+  var all = [
+    ['Toko Kue Bu Rina', '10:42', 'Merchant', 'warn', 'ongkir di checkout tidak muncul', 'Outreach 2', 'o2', true],
+    ['Bu Sari', '10:05', 'Outreach · Tertarik', 'sup', 'daftarnya gimana ya kak?', 'Outreach 1', 'o1'],
+    ['Pak Dodi', '09:51', 'Outreach · Dihubungi', 'sup', 'nanti saya pelajari dulu', 'Outreach 3', 'o3'],
+    ['Sarah Wijaya', '09:20', 'Outreach · Tertarik', 'sup', 'biaya bulanannya berapa?', 'Outreach 2', 'o2'],
+    ['Mas Anto', 'Kemarin', 'Outreach · Baru', 'sup', 'siapa ini?', 'Outreach 1', 'o1']
+  ];
+  var list = all.filter(function (c) { return S.line === 'all' || c[6] === S.line; });
+  var lines = [['all', 'Semua'], ['o1', 'Outreach 1'], ['o2', 'Outreach 2'], ['o3', 'Outreach 3']].map(function (d) {
+    var on = d[0] === S.line;
+    return '<button data-line="' + d[0] + '" style="padding:3px 7px;border:0;border-radius:4px;font-size:11px;font-weight:600;' + (on ? 'background:#5B3FA8;color:#fff' : 'background:#F4F8FA;color:#435A68') + '">' + d[1] + '</button>';
+  }).join('');
+  var rows = list.map(function (c) {
+    return '<div style="padding:10px 14px;border-bottom:1px solid #E8EFF3;' + (c[7] ? 'background:#F1EDFB;border-left:2px solid #5B3FA8' : '') + '">'
+      + '<div style="display:flex;justify-content:space-between"><b style="font-size:12.5px">' + c[0] + '</b><span class="muted">' + c[1] + '</span></div>'
+      + '<div style="display:flex;gap:5px;align-items:center;margin-top:2px"><span class="chip ' + c[3] + '" style="font-size:10px;padding:0 5px">' + c[2] + '</span><span class="muted" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + c[4] + '</span></div>'
+      + '<div style="font-size:10.5px;color:#5B3FA8;font-weight:600;margin-top:3px">via ' + c[5] + '</div></div>';
+  }).join('') || '<p class="muted" style="padding:14px">Tidak ada chat di nomor ini.</p>';
+  return '<div style="display:flex;flex:1;min-height:0">'
+    + '<section style="width:330px;flex-shrink:0;background:#fff;border-right:1px solid #D1DEE5;display:flex;flex-direction:column">'
+    + '<div style="height:52px;padding:0 14px;border-bottom:1px solid #D1DEE5;display:flex;align-items:center;justify-content:space-between"><b style="font-size:14.5px">Inbox Outreach <span class="chip off">' + list.length + '</span></b><button class="btn pri" style="height:28px">+ Chat Baru</button></div>'
+    + '<div style="padding:8px 10px;border-bottom:1px solid #E8EFF3;display:flex;flex-direction:column;gap:6px"><input class="in" style="height:32px" placeholder="Cari nama, nomor...">'
+    + '<div class="new" style="display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:4px;outline-offset:1px"><span class="muted" style="font-weight:600">Nomor:</span>' + lines + '</div></div>'
+    + '<div style="flex:1;overflow-y:auto">' + rows + '</div></section>'
+    + '<div style="flex:1;min-width:0;display:flex;flex-direction:column">'
+    + '<div style="padding:8px 16px;background:#fff;border-bottom:1px solid #D1DEE5;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px"><div><b style="font-size:13.5px">Toko Kue Bu Rina</b><div class="muted">Merchant · Kuliner</div></div><div style="display:flex;gap:6px"><span class="chip out new">via Outreach 2 · 0813-3333-4444</span><span class="chip ok">AI: ON</span></div></div>'
+    + '<div class="new" style="margin:14px 16px 0;padding:10px 12px;border-radius:8px;background:#FEF5E4;border:1px solid #F7D488;display:flex;flex-wrap:wrap;gap:10px;align-items:center"><span style="flex:1 1 260px;font-size:12px;color:#6B4304;line-height:1.5"><b>Kontak ini Merchant</b>, tapi chat lewat nomor Outreach. Untuk kendala toko, arahkan ke nomor Support agar ditangani tim Support.</span><button class="btn" style="height:30px">Kirim arahan ke nomor Support</button></div>'
+    + '<div style="flex:1;padding:16px;display:flex;flex-direction:column;gap:8px">'
+    + '<div style="align-self:flex-start;max-width:70%;padding:8px 12px;border-radius:12px 12px 12px 4px;background:#fff;border:1px solid #D1DEE5;line-height:1.5">Kak, saya sudah punya toko di Lapaq tapi ongkir di checkout tidak muncul.</div>'
+    + '<div style="align-self:flex-end;max-width:70%;padding:8px 12px;border-radius:12px 12px 4px 12px;background:#F1EDFB;border:1px solid #D5CBF2;line-height:1.5">Halo Kak Rina, nomor ini khusus info pendaftaran. Supaya kendala toko dibantu tim Support, silakan chat ke 0812-3456-7890 ya Kak.<span class="muted" style="display:block;margin-top:4px;font-size:10px">AI Outreach · 10:42</span></div></div>'
+    + '<div style="padding:10px 16px;background:#fff;border-top:1px solid #D1DEE5"><div style="height:36px;padding:0 12px;border:1px solid #D1DEE5;border-radius:8px;background:#F9FCFD;display:flex;align-items:center;color:#809AA8;font-size:12px">Balas lewat Outreach 2 (0813-3333-4444)...</div></div>'
+    + '</div></div>';
+}
+
+/* ---------- 3. Broadcast ---------- */
+function screenBroadcast() {
+  var out = S.ws === 'out';
+  var pool = [
+    ['Outreach 1', '0813-1111-2222', 'Sisa kuota hari ini 86', '~48 penerima', 'out', true, false],
+    ['Outreach 2', '0813-3333-4444', 'Peringatan 1 dari WhatsApp, sisa kuota 12', '~12 penerima', 'warn', true, false],
+    ['Outreach 3', '0813-5555-6666', 'Dijeda WhatsApp s/d 15 Des 14:30', 'Dilewati', 'bad', false, true],
+    ['Outreach 4', 'Belum tertaut', 'Scan QR dulu di Pengaturan', 'Tidak aktif', 'off', false, true]
+  ];
+  var sender = out
+    ? '<div class="new" style="padding:14px;border-radius:8px;border:1px solid #D5CBF2;background:#FBFAFE;display:flex;flex-direction:column;gap:8px"><div style="display:flex;justify-content:space-between;gap:8px"><b style="font-size:12.5px">Nomor Pengirim: Rolling Otomatis</b><span class="muted">Batas 150 pesan/nomor/hari</span></div>'
+      + pool.map(function (p) { return '<label style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:#fff;border:1px solid #E8EFF3;border-radius:6px"><input type="checkbox"' + (p[5] ? ' checked' : '') + (p[6] ? ' disabled' : '') + '><span style="flex:1"><b style="font-size:12.5px">' + p[0] + '</b> <span class="muted mono">' + p[1] + '</span><span class="muted" style="display:block">' + p[2] + '</span></span><span class="chip ' + p[4] + '">' + p[3] + '</span></label>'; }).join('')
+      + '<p class="muted" style="margin:0;line-height:1.5;color:#435A68">Calon seller yang sudah pernah dihubungi tetap dikirim dari nomor yang sama. Jika satu nomor dijeda WhatsApp di tengah jalan, sisa penerimanya dialihkan ke nomor lain.</p></div>'
+    : '<label class="new" style="padding:14px;border-radius:8px;border:1px solid #A7D6E7;background:#F7FBFD;display:block"><span class="fl">Nomor Pengirim</span><select class="in"><option>CS Utama · 0812-3456-7890 (Tersambung)</option><option>Broadcast Merchant · 0812-9999-0000 (Tersambung)</option></select><span class="muted" style="display:block;margin-top:6px">Hanya nomor workspace Support yang tersambung, supaya balasan merchant masuk ke Inbox Support.</span></label>';
+  var rec = out
+    ? [['Bu Sari', '· Kuliner', '+62 812-7788-1234', 'Outreach 1 (tetap)'], ['Sarah Wijaya', '· Fashion', '+62 857-1100-2233', 'Outreach 2 (tetap)'], ['Pak Budi', '· Kerajinan', '+62 813-5566-7788', 'Dibagi otomatis'], ['Mas Anto', '· Kuliner', '+62 878-9900-1122', 'Dibagi otomatis']]
+    : [['Warung Kopi Mantap', '(Pak Joko)', '+62 812-3456-7890', 'CS Utama'], ['Batik Cantik Solo', '(Bu Lestari)', '+62 857-2516-8871', 'CS Utama'], ['Toko Kue Bu Rina', '(Bu Rina)', '+62 821-4455-6677', 'CS Utama']];
+  var recHtml = rec.map(function (r) { return '<label style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid #E8EFF3"><input type="checkbox" checked><span style="flex:1"><b style="font-size:12.5px">' + r[0] + '</b> <span class="muted">' + r[1] + '</span><span class="muted mono" style="display:block">' + r[2] + '</span></span><span class="chip ' + (out ? 'out' : 'sup') + '" style="font-size:10.5px">' + r[3] + '</span></label>'; }).join('');
+  var n = out ? 60 : 3;
+  var queue = out
+    ? '<div class="new" style="display:flex;flex-direction:column;gap:8px"><b style="font-size:11.5px;color:#435A68">Per nomor</b>'
+      + [['Outreach 1', '24 terkirim · 24 antre', 50, '#5B3FA8'], ['Outreach 2', '12 terkirim · selesai', 100, '#8F5A05'], ['Outreach 3', 'dijeda WhatsApp', 0, '#9E1F23']].map(function (l) { return '<div><div style="display:flex;justify-content:space-between;font-size:11.5px"><b>' + l[0] + '</b><span class="muted">' + l[1] + '</span></div><div class="bar"><span style="width:' + l[2] + '%;background:' + l[3] + '"></span></div></div>'; }).join('')
+      + '<div style="padding:8px 10px;border-radius:6px;background:#FDECEC;border:1px solid #F7B4B6;font-size:11px;line-height:1.45;color:#7A181B">Outreach 3 dijeda WhatsApp (kontak baru diblok s/d 15 Des 14:30). 12 penerima dialihkan ke Outreach 1.</div></div>'
+    : '';
+  return '<div class="ph"><div><h2>' + (out ? 'Broadcast Outreach' : 'Broadcast Merchant') + '</h2><p>' + (out ? 'Workspace Outreach · kirim ajakan buka toko ke calon seller' : 'Workspace Support · kirim info ke merchant terdaftar') + '</p></div>'
+    + '<div class="seg" style="width:260px"><button data-ws="out" class="' + (out ? 'on' : '') + '">Versi Outreach</button><button data-ws="sup" class="' + (out ? '' : 'on') + '">Versi Support</button></div></div>'
+    + '<div class="body" style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">'
+    + '<div class="card" style="flex:7 1 520px;min-width:0"><div class="ch"><h3>Buat Campaign Baru</h3><p>Filter, centang penerima, pilih nomor pengirim</p></div><div style="padding:16px;display:flex;flex-direction:column;gap:16px">'
+    + '<label><span class="fl">Nama Campaign</span><input class="in" value="' + (out ? 'Ajakan Buka Toko Online' : 'Promo Merchant Aktif') + '"></label>'
+    + sender
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px"><label><span class="fl">' + (out ? 'Filter Status Outreach' : 'Filter Kategori') + '</span><select class="in"><option>' + (out ? 'Semua kecuali Tidak Lanjut' : 'Semua Kategori') + '</option></select></label><label><span class="fl">' + (out ? 'Filter Sumber' : 'Filter Status WA') + '</span><select class="in"><option>' + (out ? 'Expo UMKM Des 2026' : 'Hanya Aktif WA') + '</option></select></label></div>'
+    + '<div><div style="display:flex;justify-content:space-between;margin-bottom:6px"><span class="fl" style="margin:0">Penerima</span><span class="chip sup">' + n + ' dipilih</span></div><div style="border:1px solid #D1DEE5;border-radius:6px;overflow:hidden">' + recHtml + '</div></div>'
+    + '<label><span class="fl">Isi Pesan</span><textarea class="in" rows="3" style="height:auto;padding:10px;line-height:1.5">' + (out ? 'Halo Kak {nama}, usaha {minat}-nya bisa punya toko online gratis di Lapaq. Mau saya bantu daftar?' : 'Halo Kak {nama} dari {nama_toko}, ada fitur baru di Lapaq!') + '</textarea></label>'
+    + '<label style="padding:14px;border-radius:8px;border:1px solid #D1DEE5;background:#F4F8FA;display:flex;gap:10px"><input type="checkbox" checked><span><b style="font-size:12px">' + (out ? 'Tangani Balasan dengan AI Outreach' : 'Tangani Balasan Merchant dengan Agentic CS (Rani)') + '</b><span class="muted" style="display:block;line-height:1.45">' + (out ? 'Persona &amp; pengetahuan khusus Outreach: info pendaftaran dan keunggulan Lapaq. Calon seller yang sangat tertarik diserahkan ke operator.' : 'Persona CS yang sekarang: membantu kendala toko dan mengeskalasi ke tim teknis.') + '</span></span></label>'
+    + '<div style="padding-top:8px;border-top:1px solid #E8EFF3;display:flex;justify-content:space-between;align-items:center;gap:12px"><span class="muted">' + (out ? 'Dikirim bergiliran dari 2 nomor aktif dengan jeda acak anti-ban.' : 'Dikirim dari nomor terpilih dengan jeda acak anti-ban.') + '</span><button class="btn pri" style="height:36px">Mulai Broadcast (' + n + ')</button></div>'
+    + '</div></div>'
+    + '<div class="card" style="flex:5 1 320px;min-width:0"><div class="ch"><h3>Antrean Pengiriman</h3><p>' + (out ? 'Ajakan Buka Toko Online · berjalan' : 'Belum ada campaign berjalan') + '</p></div><div style="padding:16px;display:flex;flex-direction:column;gap:12px">'
+    + '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center"><div style="padding:8px;border-radius:6px;background:#E7F8F1;color:#0D6945"><b style="font-size:16px">' + (out ? 36 : 0) + '</b><div style="font-size:11px">Terkirim</div></div><div style="padding:8px;border-radius:6px;background:#FEF5E4;color:#8F5A05"><b style="font-size:16px">' + (out ? 24 : 0) + '</b><div style="font-size:11px">Antre</div></div><div style="padding:8px;border-radius:6px;background:#FDECEC;color:#9E1F23"><b style="font-size:16px">0</b><div style="font-size:11px">Gagal</div></div></div>'
+    + queue + '</div></div></div>';
+}
+
+/* ---------- 4. Manajemen Tim ---------- */
+function screenTim() {
+  var users = [
+    ['Cahyo', 'admin', 'Admin', 'Semua workspace', 'off', '-'],
+    ['Dewi', 'dewi.cs', 'Operator', 'Support', 'sup', '12 chat'],
+    ['Fajar', 'fajar.cs', 'Operator', 'Support', 'sup', '9 chat'],
+    ['Nadia', 'nadia.out', 'Operator', 'Outreach', 'out', '21 chat'],
+    ['Rizal', 'rizal.out', 'Operator', 'Outreach', 'out', '17 chat']
+  ];
+  var tr = users.map(function (u) {
+    return '<tr><td style="padding-left:16px"><b>' + u[0] + '</b></td><td class="mono" style="font-size:12px;color:#435A68">' + u[1] + '</td>'
+      + '<td><span class="chip" style="' + (u[2] === 'Admin' ? 'background:#0F232E;border-color:#0F232E;color:#fff' : 'background:#fff;border-color:#B0C4CF;color:#435A68') + '">' + u[2] + '</span></td>'
+      + '<td><span class="chip ' + u[4] + '">' + u[3] + '</span></td><td><span class="chip ok">Aktif</span></td><td>' + u[5] + '</td>'
+      + '<td style="text-align:right;padding-right:16px"><button class="btn" style="height:28px">Edit</button></td></tr>';
+  }).join('');
+  return '<div class="ph"><div><h2>Manajemen Tim</h2><p>Atur akun admin dan operator. Operator hanya melihat workspace yang ditugaskan.</p></div><button class="btn pri">+ Tambah Anggota</button></div>'
+    + '<div class="body"><section class="card" style="overflow:hidden"><div style="overflow-x:auto"><table style="min-width:820px"><thead><tr><th style="padding-left:16px">Nama</th><th>Username</th><th>Role</th><th class="new" style="outline-offset:-4px">Workspace</th><th>Status</th><th>Obrolan Di-assign</th><th style="text-align:right;padding-right:16px">Aksi</th></tr></thead><tbody>' + tr + '</tbody></table></div>'
+    + '<div class="cf">Admin melihat semua workspace dan bisa berpindah lewat tombol Workspace di sidebar. Mengubah workspace operator memindahkan obrolan yang di-assign kepadanya kembali ke antrean.</div></section></div>';
+}
+
+/* ---------- 5. Funnel Outreach ---------- */
+function screenFunnel() {
+  var stages = [
+    ['Baru', 820, '#B0C4CF', 'Diimpor, belum dikirimi'],
+    ['Dihubungi', 600, '#7C63C9', 'Pesan pertama terkirim'],
+    ['Membalas', 180, '#5B3FA8', 'Ada balasan masuk', true],
+    ['Tertarik', 64, '#00688E', 'Ditandai operator / AI'],
+    ['Jadi Merchant', 19, '#0D6945', 'Sudah daftar toko', true]
+  ];
+  var max = stages[0][1];
+  var funnel = stages.map(function (s, i) {
+    var conv = i > 0 ? Math.round(s[1] / stages[i - 1][1] * 100) + '% dari tahap sebelumnya' : '';
+    return '<div style="display:grid;grid-template-columns:130px 1fr 170px;gap:12px;align-items:center">'
+      + '<div><b style="font-size:12.5px">' + s[0] + '</b><div class="muted">' + s[3] + '</div>' + (s[4] ? '<span class="chip sup new" style="font-size:9.5px;padding:0 4px;margin-top:3px;outline-offset:1px">data baru</span>' : '') + '</div>'
+      + '<div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:26px;background:#F4F8FA;border-radius:6px;overflow:hidden"><div style="height:100%;width:' + Math.max(2, s[1] / max * 100) + '%;background:' + s[2] + ';border-radius:6px"></div></div><b style="width:36px;font-size:13px">' + s[1] + '</b></div>'
+      + '<div class="muted" style="font-size:11.5px">' + conv + '</div></div>';
+  }).join('');
+  var kpi = [['Dihubungi', '600', '30 hari terakhir'], ['Tingkat balas', '30%', 'naik 4% dari bulan lalu'], ['Jadi Merchant', '19', 'konversi 3,2% dari dihubungi'], ['Tidak Lanjut', '41', 'menolak atau minta berhenti']]
+    .map(function (k) { return '<div class="card" style="padding:14px 16px;flex:1 1 180px"><div class="muted" style="font-size:11.5px">' + k[0] + '</div><div style="font-size:22px;font-weight:700;margin:2px 0">' + k[1] + '</div><div class="muted">' + k[2] + '</div></div>'; }).join('');
+  function tbl(head, rows) {
+    return '<table><thead><tr>' + head.map(function (h, i) { return '<th' + (i === 0 ? ' style="padding-left:20px"' : '') + '>' + h + '</th>'; }).join('') + '</tr></thead><tbody>'
+      + rows.map(function (r) { return '<tr>' + r.map(function (c, i) { return '<td' + (i === 0 ? ' style="padding-left:20px"' : '') + '>' + c + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+  }
+  var camp = tbl(['Campaign', 'Terkirim', 'Membalas', 'Tertarik', 'Jadi Merchant', 'Konversi'], [
+    ['<b>Ajakan Buka Toko Online</b><div class="muted">Expo UMKM Des 2026</div>', '240', '86 (36%)', '31', '11', '<span class="chip ok">4,6%</span>'],
+    ['<b>Gratis Ongkir Bulan Pertama</b><div class="muted">Komunitas Kuliner</div>', '210', '58 (28%)', '20', '6', '<span class="chip ok">2,9%</span>'],
+    ['<b>Follow-up Tanpa Balasan</b><div class="muted">Semua sumber</div>', '150', '36 (24%)', '13', '2', '<span class="chip warn">1,3%</span>']
+  ]);
+  var lines = tbl(['Nomor', 'Terkirim', 'Tingkat Balas', 'Status WhatsApp'], [
+    ['<b>Outreach 1</b>', '232', '34%', '<span class="chip ok">Normal</span>'],
+    ['<b>Outreach 2</b>', '218', '27%', '<span class="chip warn">Peringatan 1</span>'],
+    ['<b>Outreach 3</b>', '150', '19%', '<span class="chip bad">Dijeda WhatsApp</span>']
+  ]);
+  var ops = tbl(['Operator', 'Chat Ditangani', 'Tertarik', 'Jadi Merchant'], [
+    ['<b>Nadia</b>', '96', '35', '12'],
+    ['<b>Rizal</b>', '84', '29', '7']
+  ]);
+  var todo = [
+    ['Bu Sari', 'Tertarik', 'sup', 'Belum dibalas 26 jam', 'bad', 'Outreach 1'],
+    ['Sarah Wijaya', 'Tertarik', 'sup', 'Belum dibalas 25 jam', 'bad', 'Outreach 2'],
+    ['Pak Dodi', 'Dihubungi', 'off', 'Diam 4 hari, kandidat follow-up', 'warn', 'Outreach 3'],
+    ['Mas Anto', 'Dihubungi', 'off', 'Diam 3 hari, kandidat follow-up', 'warn', 'Outreach 1']
+  ].map(function (t) {
+    return '<button data-go="inbox" style="display:flex;width:100%;text-align:left;align-items:center;gap:10px;padding:10px 20px;border:0;border-top:1px solid #E8EFF3;background:none">'
+      + '<span style="flex:1"><b style="font-size:12.5px">' + t[0] + '</b> <span class="chip ' + t[2] + '" style="font-size:10px;padding:0 5px">' + t[1] + '</span><div style="font-size:10.5px;color:#5B3FA8;font-weight:600;margin-top:2px">via ' + t[5] + '</div></span>'
+      + '<span class="chip ' + t[4] + '">' + t[3] + '</span><span style="color:#00688E;font-size:11.5px;font-weight:600">Buka chat ›</span></button>';
+  }).join('');
+  var sel = function (opts) { return '<select class="in" style="width:auto;height:32px">' + opts.map(function (o) { return '<option>' + o + '</option>'; }).join('') + '</select>'; };
+  return '<div class="ph"><div><h2>Funnel Outreach</h2><p>Dari calon seller yang dihubungi sampai jadi merchant: tahap mana yang bocor, campaign dan nomor mana yang berhasil.</p></div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:8px">' + sel(['30 hari terakhir', '7 hari terakhir', 'Bulan ini']) + sel(['Semua sumber', 'Expo UMKM Des 2026', 'Komunitas Kuliner']) + sel(['Semua campaign', 'Ajakan Buka Toko Online']) + sel(['Semua nomor', 'Outreach 1', 'Outreach 2', 'Outreach 3']) + '</div></div>'
+    + '<div class="body" style="display:flex;flex-direction:column;gap:20px">'
+    + '<div style="display:flex;flex-wrap:wrap;gap:12px">' + kpi + '</div>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">'
+    + '<section class="card" style="flex:3 1 560px;min-width:0"><div class="ch"><h3>Tahapan Funnel</h3><p>Label "data baru" = perlu pencatatan tambahan di sistem.</p></div><div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px">' + funnel
+    + '<div style="display:grid;grid-template-columns:130px 1fr 170px;gap:12px;align-items:center;padding-top:10px;border-top:1px dashed #D1DEE5"><div><b style="font-size:12.5px">Tidak Lanjut</b><div class="muted">Menolak / minta berhenti</div></div><div style="display:flex;align-items:center;gap:8px"><div style="flex:1;height:26px;background:#F4F8FA;border-radius:6px;overflow:hidden"><div style="height:100%;width:5%;background:#9E1F23;border-radius:6px"></div></div><b style="width:36px;font-size:13px">41</b></div><div class="muted" style="font-size:11.5px">tidak dikirimi lagi</div></div></div></section>'
+    + '<section class="card" style="flex:2 1 380px;min-width:0;overflow:hidden"><div class="ch"><h3>Perlu Ditindaklanjuti</h3><p>Klik untuk membuka chat di Inbox Outreach.</p></div>' + todo + '</section></div>'
+    + '<section class="card" style="overflow:hidden"><div class="ch"><h3>Per Campaign</h3><p>Pesan ajakan mana yang paling berhasil.</p></div><div style="overflow-x:auto">' + camp + '</div></section>'
+    + '<div style="display:flex;flex-wrap:wrap;gap:20px">'
+    + '<section class="card" style="flex:1 1 420px;overflow:hidden"><div class="ch"><h3>Per Nomor Outreach</h3><p>Nomor yang jarang dibalas lebih cepat kena batas WhatsApp.</p></div>' + lines + '</section>'
+    + '<section class="card" style="flex:1 1 360px;overflow:hidden"><div class="ch"><h3>Per Operator</h3><p>Hasil tim Outreach.</p></div>' + ops + '</section></div>'
+    + '</div>';
+}
+
+function render() {
+  document.querySelectorAll('.topbar .tab').forEach(function (b) { b.classList.toggle('on', b.dataset.screen === S.screen); });
+  document.getElementById('sidebar').innerHTML = sidebar();
+  var m = { nomor: screenNomor, inbox: screenInbox, broadcast: screenBroadcast, tim: screenTim, funnel: screenFunnel }[S.screen]();
+  document.getElementById('main').innerHTML = m;
+  document.getElementById('modal').innerHTML = modalAdd();
+}
+
+document.addEventListener('click', function (e) {
+  var t = e.target;
+  var b;
+  if ((b = t.closest('.topbar .tab'))) { var sc = b.dataset.screen; return set({ screen: sc, menu: false, ws: (sc === 'inbox' || sc === 'funnel') ? 'out' : S.ws }); }
+  if (t.closest('#wsToggle')) return set({ menu: !S.menu });
+  if ((b = t.closest('[data-ws]'))) {
+    var ws = b.dataset.ws;
+    var screen = S.screen;
+    if (b.closest('.menu')) screen = ws === 'out' ? 'inbox' : ((S.screen === 'inbox' || S.screen === 'funnel') ? 'nomor' : S.screen);
+    return set({ ws: ws, menu: false, screen: screen });
+  }
+  if ((b = t.closest('[data-go]'))) return set({ screen: b.dataset.go, menu: false });
+  if ((b = t.closest('[data-line]'))) return set({ line: b.dataset.line });
+  if (t.closest('#openAdd')) return set({ addOpen: true, method: 'qr' });
+  if ((b = t.closest('[data-method]'))) return set({ method: b.dataset.method });
+  if (t.closest('.closeAdd') || t.id === 'overlay') return set({ addOpen: false });
+  if (S.menu && !t.closest('.menu')) set({ menu: false });
+});
+render();
+</script>
+</body>
+</html>
