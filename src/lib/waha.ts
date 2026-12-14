@@ -72,16 +72,30 @@ export interface SessionConfigInput {
   workspace: string;
 }
 
+/** Alamat webhook aplikasi yang dipanggil WAHA dari dalam jaringan Docker. */
+export function webhookUrl(): string {
+  return process.env.APP_DOCKER_URL ? `${process.env.APP_DOCKER_URL}/api/webhook` : 'http://web:3050/api/webhook';
+}
+
 /**
- * Konfigurasi standar setiap nomor. Webhook sengaja tidak diatur per sesi: container WAHA
- * sudah mengirim semua event lewat webhook global (WHATSAPP_HOOK_URL, plus HMAC & retry dari env),
- * sehingga webhook per sesi hanya akan menggandakan event.
+ * Konfigurasi standar setiap nomor, termasuk webhook per sesi. Webhook global container WAHA
+ * (WHATSAPP_HOOK_URL) tidak dipakai karena WAHA tidak menandatanganinya dengan HMAC; webhook per
+ * sesi bisa ditandatangani dan diberi retry.
  */
 export function buildSessionConfig(input: SessionConfigInput) {
+  const hmacKey = process.env.WAHA_WEBHOOK_HMAC_KEY || '';
   return {
     metadata: { workspace: input.workspace, label: input.label },
     ignore: { status: true, groups: true, channels: true, broadcast: true },
     client: { deviceName: `LAPAQ ${input.label}`.slice(0, 40), browserName: 'Chrome' },
+    webhooks: [
+      {
+        url: webhookUrl(),
+        events: ['message.any', 'message.ack', 'session.status'],
+        ...(hmacKey ? { hmac: { key: hmacKey } } : {}),
+        retries: { policy: 'constant', delaySeconds: 2, attempts: 15 },
+      },
+    ],
   };
 }
 

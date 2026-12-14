@@ -3,9 +3,9 @@ import { createHmac, timingSafeEqual } from 'crypto';
 /**
  * Verifikasi tanda tangan HMAC webhook WAHA.
  *
- * WAHA menandatangani body mentah dengan HMAC-SHA512 (hex) memakai kunci dari env container WAHA
- * `WHATSAPP_HOOK_HMAC_KEY`, dan mengirimnya di header `X-Webhook-Hmac`. Aplikasi memakai kunci yang
- * sama lewat `WAHA_WEBHOOK_HMAC_KEY`. Bila kunci tidak diatur, verifikasi dilewati (perilaku lama).
+ * WAHA menandatangani body mentah dengan HMAC-SHA512 (hex) memakai kunci `hmac.key` di konfigurasi
+ * webhook per sesi (diisi dari `WAHA_WEBHOOK_HMAC_KEY` oleh buildSessionConfig), dan mengirimnya di
+ * header `X-Webhook-Hmac`. Bila kunci tidak diatur, verifikasi dilewati (perilaku lama).
  */
 export function verifyWebhookSignature(
   rawBody: string,

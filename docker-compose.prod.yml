@@ -29,13 +29,8 @@ services:
       WAHA_DASHBOARD_ENABLED: "false"
       WAHA_PRINT_QR: "False"
       WAHA_LOG_LEVEL: info
-      WHATSAPP_HOOK_URL: http://web:3050/api/webhook
-      WHATSAPP_HOOK_EVENTS: message.any,message.ack,session.status
-      # Berlaku untuk semua nomor (sesi). Kunci yang sama dipakai web untuk memverifikasi webhook.
-      WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY:-}
-      WHATSAPP_HOOK_RETRIES_POLICY: constant
-      WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: "2"
-      WHATSAPP_HOOK_RETRIES_ATTEMPTS: "15"
+      # Webhook diatur per sesi oleh aplikasi (lihat buildSessionConfig), lengkap dengan HMAC dan
+      # retry. Webhook global tidak dipakai karena WAHA tidak menandatanganinya.
     volumes:
       - ./waha_sessions:/app/.sessions
     networks:

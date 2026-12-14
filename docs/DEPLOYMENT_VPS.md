@@ -154,19 +154,20 @@ Setelah stabil, kembali ke `main` dengan `git checkout main` begitu perbaikan su
 
 ### Mengaktifkan HMAC webhook (sekali)
 
-Webhook WAHA dikirim lewat pengaturan global container `waha`, jadi kuncinya berlaku untuk semua nomor sekaligus. Kunci yang sama dibaca container `web` untuk verifikasi.
+Webhook dipasang per nomor (sesi) oleh aplikasi, lengkap dengan tanda tangan HMAC dan retry. Webhook global container WAHA (`WHATSAPP_HOOK_URL`) tidak dipakai karena WAHA tidak menandatanganinya.
 
 ```bash
 cd /opt/waha-marketing
 # 1. Tambahkan kunci ke .env server (sekali saja)
 echo "WAHA_WEBHOOK_HMAC_KEY=$(openssl rand -hex 32)" >> .env
-# 2. Recreate waha dan web bersamaan agar keduanya memakai kunci yang sama
-docker compose -f docker-compose.prod.yml up -d --build web waha
+# 2. Recreate web agar memakai kunci baru
+docker compose -f docker-compose.prod.yml up -d --build web
 ```
 
+3. Di **Pengaturan › Nomor WhatsApp**, klik **Samakan konfigurasi** pada setiap nomor. Webhook sesi diperbarui dengan kunci HMAC; sesi di-restart sebentar dan tetap tertaut.
+
 Catatan:
-- Recreate `waha` memutus koneksi WhatsApp sebentar; sesi tersambung lagi sendiri karena `./waha_sessions` tetap terpasang. Lakukan saat trafik sepi.
-- Sesi utama lama dibuat dengan webhook per sesi (tanpa HMAC) di samping webhook global, sehingga setiap event terkirim dua kali. Setelah HMAC aktif, salinan per sesi itu ditolak `401` (log `[Webhook] Rejected`). Event-nya tetap masuk lewat webhook global, tetapi bersihkan dengan tombol **Samakan konfigurasi** pada nomor itu di Pengaturan › Nomor WhatsApp. Sesi di-restart sebentar dan tetap tertaut.
+- Selama langkah 3 belum dilakukan, event dari sesi lama tidak bertanda tangan dan ditolak `401` (log `[Webhook] Rejected: missing X-Webhook-Hmac header`). Lakukan langkah 2 dan 3 berurutan tanpa jeda.
 - Status HMAC terlihat di kartu **Keamanan Webhook** pada Pengaturan › Nomor WhatsApp.
 
 ### Setelah deploy workspace Support/Outreach (sekali)
@@ -178,8 +179,8 @@ Catatan:
 ## 9. Pemecahan Masalah
 
 - **`web` crash-loop / 502 dari Nginx**: cek `docker logs waha-marketing-web`; penyebab umum `DATABASE_URL` salah (host harus `postgres`) atau skema belum di-push (lihat "Bila skema Prisma berubah"; error Prisma `P2022` = kolom belum ada).
-- **Sesi WA offline setelah deploy**: pastikan `waha` tidak ikut di-recreate (gunakan `up -d --build web`, bukan tanpa nama service) dan `./waha_sessions` terpasang. Bila tetap offline, scan ulang QR di `/settings`.
-- **Webhook pesan tidak masuk**: `WHATSAPP_HOOK_URL` di compose harus `http://web:3050/api/webhook` dan container `web` sehat. Bila log web berisi `[Webhook] Rejected: HMAC mismatch` atau `missing X-Webhook-Hmac header`, kunci `WAHA_WEBHOOK_HMAC_KEY` antara `waha` dan `web` tidak sama atau `waha` belum di-recreate setelah kunci diisi.
+- **Sesi WA offline setelah deploy** (status `FAILED`, log WAHA `Connection Failure, do not reconnect`): coba **Restart** nomor itu di Pengaturan › Nomor WhatsApp. Untuk mencegahnya, pastikan `waha` tidak ikut di-recreate (gunakan `up -d --build web`, bukan tanpa nama service) dan `./waha_sessions` terpasang. Bila tetap offline, scan ulang QR di `/settings`.
+- **Webhook pesan tidak masuk**: container `web` harus sehat dan setiap sesi punya webhook ke `http://web:3050/api/webhook` (klik **Samakan konfigurasi** di Pengaturan › Nomor WhatsApp untuk memasangnya ulang). Bila log web berisi `[Webhook] Rejected: HMAC mismatch` atau `missing X-Webhook-Hmac header`, konfigurasi sesi belum diperbarui setelah `WAHA_WEBHOOK_HMAC_KEY` diisi atau diganti: klik **Samakan konfigurasi** lagi.
 - **Media tidak tampil**: periksa `NEXT_PUBLIC_APP_URL` (harus domain https produksi) dan izin tulis `public/uploads` (user container `nextjs`, uid 1001).
 - **Build kehabisan memori**: tambahkan swap atau bangun saat trafik sepi.
 
