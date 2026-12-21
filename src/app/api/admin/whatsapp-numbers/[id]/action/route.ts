@@ -7,7 +7,7 @@ import { recordNumberLimits } from '@/lib/whatsapp-numbers';
 
 export const dynamic = 'force-dynamic';
 
-const ACTIONS = ['start', 'stop', 'restart', 'logout', 'apply-config', 'check-limits'] as const;
+const ACTIONS = ['start', 'stop', 'restart', 'logout', 'reset', 'apply-config', 'check-limits'] as const;
 type Action = (typeof ACTIONS)[number];
 
 // POST: kendalikan sesi WAHA milik sebuah nomor.
@@ -35,6 +35,13 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       case 'logout':
         result = { ok: true, status: 200, data: await waha.logoutSession(row.session) };
         break;
+      case 'reset': {
+        // Untuk sesi FAILED (mis. nomor habis disuspend): hapus login lama lalu mulai ulang agar
+        // WAHA meminta QR baru, bukan mencoba masuk dengan kredensial yang sudah ditolak.
+        await waha.logoutSession(row.session).catch(() => null);
+        result = await waha.ensureStarted(row.session, config);
+        break;
+      }
       case 'apply-config': {
         // Menyamakan konfigurasi sesi (metadata workspace, filter event, nama perangkat). WAHA
         // me-restart sesi yang sedang berjalan; akun tetap tertaut.
@@ -65,7 +72,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
       const user = await getRequestUser(req);
       await createLog(
         'SESSION_CHANGE',
-        action === 'logout' ? 'WARNING' : 'SUCCESS',
+        action === 'logout' || action === 'reset' ? 'WARNING' : 'SUCCESS',
         `Nomor "${row.label}": ${action} oleh ${user?.name || 'Admin'}`,
         { session: row.session, action }
       );

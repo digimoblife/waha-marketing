@@ -304,6 +304,17 @@ export default function WhatsappNumbersPanel() {
                             {n.status === 'SCAN_QR_CODE' ? 'Tautkan' : 'Mulai'}
                           </button>
                         )}
+                        {n.status === 'FAILED' && (
+                          <button
+                            type="button"
+                            onClick={() => action(n, 'reset', `Reset "${n.label}"? Login lama dihapus dan nomor harus ditautkan ulang dengan scan QR. Pesan dan kontak tidak terhapus.`)}
+                            disabled={busy('reset')}
+                            className="h-[30px] px-2.5 rounded-md border border-[#F7D488] bg-[#FEF5E4] hover:bg-[#FCEBC6] text-[#8F5A05] text-[11.5px] font-semibold cursor-pointer disabled:opacity-50"
+                            title="Hapus login lama lalu minta QR baru"
+                          >
+                            {busy('reset') ? 'Mereset...' : 'Reset & tautkan ulang'}
+                          </button>
+                        )}
                         {linked && (
                           <button type="button" className={iconBtn} title="Cek batas kirim sekarang" aria-label="Cek batas kirim" disabled={busy('check-limits')} onClick={() => action(n, 'check-limits')}>
                             {busy('check-limits') ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5" />}
