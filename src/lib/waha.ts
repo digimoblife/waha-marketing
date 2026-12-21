@@ -168,6 +168,11 @@ export const waha = {
   async ensureStarted(session: string, config: SessionConfigInput): Promise<WahaResult> {
     const existing = await call('GET', `/api/sessions/${enc(session)}`);
     if (existing.status === 404) return this.createSession(session, config, true);
+    // Sesi FAILED (mis. setelah nomor disuspend WhatsApp) tidak pulih lewat /start saja:
+    // hentikan dulu agar WAHA membuat ulang koneksi dan QR baru.
+    if (existing.data?.status === 'FAILED') {
+      await call('POST', `/api/sessions/${enc(session)}/stop`, undefined, 30_000);
+    }
     return call('POST', `/api/sessions/${enc(session)}/start`);
   },
 
